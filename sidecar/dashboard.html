@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Roll Waifu Monitor — Node.js Dashboard</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    /** @type {import('tailwindcss').Config} */
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'background': '#0B1120',
+            'on-background': '#F1F5F9',
+            'surface': '#0B1120',
+            'on-surface': '#F1F5F9',
+            'surface-container-low': '#0F172A',
+            'surface-container': '#131C31',
+            'surface-container-high': '#18233C',
+            'surface-container-highest': '#1E293B',
+            'on-surface-variant': '#94A3B8',
+            'outline': '#475569',
+            'outline-variant': '#1E293B',
+            'primary': '#4F46E5',
+            'on-primary': '#FFFFFF',
+            'primary-container': '#312E81',
+            'on-primary-container': '#E0E7FF',
+            'secondary': '#3B82F6',
+            'on-secondary': '#1E1E1E',
+            'success': '#059669',
+            'on-success': '#FFFFFF',
+            'success-container': '#064E3B',
+            'on-success-container': '#A7F3D0',
+            'danger': '#E11D48',
+            'on-danger': '#FFFFFF',
+            'danger-container': '#881337',
+            'on-danger-container': '#FECDD3',
+            'warning': '#D97706',
+            'on-warning': '#FFFFFF',
+            'warning-container': '#78350F',
+            'on-warning-container': '#FDE68A',
+          },
+          borderRadius: {
+            'sm': '6px',
+            'DEFAULT': '8px',
+            'md': '10px',
+            'lg': '12px',
+            'xl': '16px',
+            'full': '9999px',
+          },
+          spacing: {
+            'xs': '4px',
+            'sm': '8px',
+            'md': '12px',
+            'lg': '16px',
+            'xl': '24px',
+            '2xl': '32px',
+          },
+          fontFamily: {
+            'headline': ['"Inter"', 'system-ui', 'sans-serif'],
+            'title': ['"Inter"', 'system-ui', 'sans-serif'],
+            'body': ['"Inter"', 'system-ui', 'sans-serif'],
+            'label': ['"Inter"', 'system-ui', 'sans-serif'],
+            'mono': ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+          fontSize: {
+            'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.4px', fontWeight: '700' }],
+            'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '600' }],
+            'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+            'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+            'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+            'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+            'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+            'mono-lg': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+            'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+            'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+          },
+          transitionDuration: {
+            'state-change': '150ms',
+            'surface-enter': '200ms',
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;700&amp;display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet" />
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .status-pulse {
+      animation: pulseDot 1.8s ease-in-out infinite;
+    }
+    .tab-view { display: none; }
+    .tab-view.active { display: block; }
+    .tab-btn {
+      color: #94A3B8;
+      background: transparent;
+      transition: all 150ms ease;
+    }
+    .tab-btn:hover {
+      color: #F1F5F9;
+      background: #18233C;
+    }
+    .tab-btn.active {
+      background: #4F46E5;
+      color: #FFFFFF;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      font-size: 11px;
+      line-height: 14px;
+      font-weight: 600;
+      border: 1px solid #1E293B;
+      background: #1E293B;
+      color: #F1F5F9;
+      font-family: "Inter", system-ui, sans-serif;
+    }
+    .badge.ok {
+      background: #064E3B;
+      color: #A7F3D0;
+    }
+    .badge.err {
+      background: #881337;
+      color: #FECDD3;
+    }
+    .badge.warn {
+      background: #78350F;
+      color: #FDE68A;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 9999px;
+      background: #1E293B;
+      border: 1px solid #334155;
+      color: #F1F5F9;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .pill button {
+      background: none;
+      border: none;
+      color: #FECDD3;
+      cursor: pointer;
+      font-weight: 700;
+      opacity: 0.75;
+      padding: 0 2px;
+    }
+    .pill button:hover {
+      opacity: 1;
+      color: #E11D48;
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body class="bg-background text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+  <div class="min-h-screen flex flex-col bg-background">
+
+    <!-- 1. STICKY TOP COMMAND BAR -->
+    <header class="sticky top-0 z-30 bg-surface-container/90 backdrop-blur-md border-b border-outline-variant">
+      <div class="w-full max-w-[98%] mx-auto px-lg py-md flex flex-wrap items-center justify-between gap-lg">
+        <!-- Left: Primary Controls & Quick Actions -->
+        <div class="flex flex-wrap items-center gap-sm">
+          <div class="flex items-center gap-sm pr-md mr-xs border-r border-outline-variant">
+            <span class="material-symbols-outlined text-primary text-headline-lg" aria-hidden="true">smart_toy</span>
+            <span class="font-title text-title-md text-on-surface tracking-tight">Roll Waifu Monitor</span>
+          </div>
+
+          <button id="btnStart" type="button" onclick="toggleMonitor(true)" class="btn inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-success text-on-success hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">play_arrow</span>
+            <span>Iniciar</span>
+          </button>
+
+          <button id="btnStop" type="button" onclick="toggleMonitor(false)" class="btn inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-danger text-on-danger hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">stop</span>
+            <span>Detener</span>
+          </button>
+
+          <button type="button" onclick="sendManual('#rw')" class="inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-surface-container-highest text-on-surface border border-outline-variant hover:bg-surface-container-high transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-secondary" aria-hidden="true">send</span>
+            <span>Enviar #rw</span>
+          </button>
+
+          <button type="button" onclick="sendManual('#ginfo')" class="inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-surface-container-highest text-on-surface border border-outline-variant hover:bg-surface-container-high transition-colors duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md text-on-surface-variant" aria-hidden="true">info</span>
+            <span>Enviar #ginfo</span>
+          </button>
+        </div>
+
+        <!-- Center: Live Status Badges -->
+        <div class="flex flex-wrap items-center gap-sm">
+          <span id="waBadge" class="badge err">WA Desconectado</span>
+          <span id="cdRollBadge" class="badge bg-primary-container text-on-primary-container font-mono tabular-nums">Próx #rw: 0s</span>
+          <span id="cdClaimBadge" class="badge bg-warning-container text-on-warning-container font-mono tabular-nums">Cooldown #c: 0s</span>
+        </div>
+
+        <!-- Right: Live Engine Status Ticker -->
+        <div class="flex items-center gap-sm bg-surface-container-low px-md py-xs rounded border border-outline-variant max-w-md">
+          <span class="material-symbols-outlined text-body-md text-primary shrink-0" aria-hidden="true">terminal</span>
+          <span id="statusText" class="font-mono text-mono-sm text-on-surface-variant tabular-nums truncate">Conectando al motor...</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="flex-1 w-full max-w-[98%] mx-auto px-lg py-xl flex flex-col gap-xl pb-2xl">
+
+      <!-- 2. HORIZONTAL NAVIGATION TABS -->
+      <nav aria-label="Secciones de Roll Waifu Monitor" class="bg-surface-container border border-outline-variant rounded-lg p-sm overflow-x-auto">
+        <div role="tablist" class="flex items-center gap-xs min-w-max">
+          <button type="button" class="tab-btn active inline-flex items-center gap-sm px-md py-sm rounded font-label text-label-lg" onclick="openTab('tabMonitor', this)">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">monitoring</span>
+            <span>Monitor de Rolls</span>
+          </button>
+
+          <button type="button" class="tab-btn inline-flex items-center gap-sm px-md py-sm rounded font-label text-label-lg" onclick="openTab('tabHarem', this)">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">groups</span>
+            <span>Revisor de Harem</span>
+          </button>
+
+          <button type="button" class="tab-btn inline-flex items-center gap-sm px-md py-sm rounded font-label text-label-lg" onclick="openTab('tabConfig', this)">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">tune</span>
+            <span>Configuración</span>
+          </button>
+
+          <button type="button" class="tab-btn inline-flex items-center gap-sm px-md py-sm rounded font-label text-label-lg" onclick="openTab('tabAnimes', this)">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_awesome</span>
+            <span>Animes Especiales y Reclamos</span>
+          </button>
+
+          <button type="button" class="tab-btn inline-flex items-center gap-sm px-md py-sm rounded font-label text-label-lg" onclick="openTab('tabLending', this)">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">account_balance_wallet</span>
+            <span>Préstamos y Deudas</span>
+          </button>
+
+          <button type="button" class="tab-btn inline-flex items-center gap-sm px-md py-sm rounded font-label text-label-lg" onclick="openTab('tabTrade', this)">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">swap_horiz</span>
+            <span>Trade Engine &amp; Wishlist</span>
+          </button>
+        </div>
+      </nav>
+
+      <!-- =============================================================== -->
+      <!-- TAB 1: MONITOR DE ROLLS -->
+      <!-- =============================================================== -->
+      <section id="tabMonitor" class="tab-view active">
+        <div class="flex flex-col gap-lg">
+          <!-- Top Quick-Filter Bar -->
+          <div class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-lg flex flex-wrap items-center justify-between gap-md">
+            <div class="flex flex-wrap items-center gap-md flex-1 min-w-0">
+              <div class="relative flex-1 max-w-md min-w-64">
+                <span class="material-symbols-outlined text-on-surface-variant text-title-md absolute left-md top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+                <input id="roll-search" type="text" placeholder="Buscar por personaje o anime..." oninput="filterRolls()" class="w-full pl-2xl pr-md py-sm rounded bg-surface-container-low border border-outline-variant text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-0" />
+              </div>
+
+              <div class="flex items-center gap-sm">
+                <label for="filter-eligible" class="font-label text-label-sm text-on-surface-variant uppercase">Elegible:</label>
+                <select id="filter-eligible" onchange="filterRolls()" class="rounded bg-surface-container-low border border-outline-variant text-body-md text-on-surface px-md py-sm focus:border-primary focus:ring-0">
+                  <option value="all">Todos</option>
+                  <option value="Sí">Sí (Elegibles)</option>
+                  <option value="No">No</option>
+                </select>
+              </div>
+
+              <div class="flex items-center gap-sm">
+                <label for="filter-origin" class="font-label text-label-sm text-on-surface-variant uppercase">Origen:</label>
+                <select id="filter-origin" onchange="filterRolls()" class="rounded bg-surface-container-low border border-outline-variant text-body-md text-on-surface px-md py-sm focus:border-primary focus:ring-0">
+                  <option value="all">Todos</option>
+                  <option value="PROPIO">PROPIO</option>
+                  <option value="AJENO">AJENO</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-md">
+              <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                Mostrando <strong id="roll-count" class="text-on-surface">0</strong> eventos recientes
+              </span>
+            </div>
+          </div>
+
+          <!-- Sleek Data Table -->
+          <div class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-surface-container-low border-b border-outline-variant">
+                  <tr>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Avatar</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Hora</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Personaje</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Género</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Valor</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Estado</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Fuente (Anime)</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Origen</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Elegible</th>
+                    <th scope="col" class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Motivo / Decisión de Node.js</th>
+                  </tr>
+                </thead>
+                <tbody id="rollsBody" class="divide-y divide-outline-variant"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 2: REVISOR DE HAREM -->
+      <!-- =============================================================== -->
+      <section id="tabHarem" class="tab-view">
+        <div class="flex flex-col gap-lg">
+          <!-- Top Status / Control Bar -->
+          <div class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-lg flex flex-wrap items-center justify-between gap-lg">
+            <div class="flex items-center gap-md">
+              <span class="material-symbols-outlined text-primary" aria-hidden="true">playlist_play</span>
+              <strong id="haremStatus" class="font-mono text-mono-md text-on-surface">Sin envío activo</strong>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-xl">
+              <label class="flex items-center gap-md cursor-pointer">
+                <span class="font-body text-body-md text-on-surface">Pausar automatización (#rw / #ginfo) durante el envío</span>
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" id="chkPauseAuto" checked class="sr-only peer" />
+                  <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                </span>
+              </label>
+
+              <div class="flex items-center gap-sm">
+                <label for="spinHaremDelay" class="font-body text-body-md text-on-surface-variant">Delay extra (s):</label>
+                <input id="spinHaremDelay" type="number" value="2" min="0" max="60" class="w-20 px-sm py-xs rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 2-Column Split -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl">
+            <!-- Left Panel: Raw Text Paste Area -->
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+              <header class="flex items-center justify-between border-b border-outline-variant pb-md">
+                <h2 class="font-headline text-headline-md text-on-surface">Entrada de Harem (#harem)</h2>
+                <span class="font-label text-label-sm text-on-surface-variant">Texto crudo de WhatsApp</span>
+              </header>
+
+              <textarea id="txtHaremRaw" rows="12" placeholder="Pega aquí el texto del harem que manda el bot (líneas con »)..." class="w-full rounded bg-surface-container-low border border-outline-variant p-md font-mono text-mono-sm text-on-surface focus:border-primary focus:ring-0 min-h-[300px] resize-y"></textarea>
+
+              <div class="flex flex-wrap items-center justify-between gap-md">
+                <div class="flex items-center gap-sm">
+                  <label for="spinMinAf" class="font-body text-body-md text-on-surface-variant">Afinidad mín:</label>
+                  <input id="spinMinAf" type="number" value="0" min="0" class="w-24 px-sm py-xs rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                </div>
+
+                <div class="flex items-center gap-sm">
+                  <button type="button" onclick="document.getElementById('txtHaremRaw').value=''" class="inline-flex items-center gap-xs px-md py-sm rounded bg-surface-container-highest text-on-surface border border-outline-variant hover:bg-surface-container-high font-label text-label-lg">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">cleaning_services</span>
+                    <span>LIMPIAR</span>
+                  </button>
+                  <button type="button" onclick="revisarHarem()" class="inline-flex items-center gap-xs px-md py-sm rounded bg-primary text-on-primary hover:opacity-90 font-label text-label-lg">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">search</span>
+                    <span>REVISAR</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Right Panel: Command Selector & Parsed Table -->
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+              <header class="flex flex-wrap items-center justify-between gap-md border-b border-outline-variant pb-md">
+                <div class="flex items-center gap-sm">
+                  <label for="selHaremCmd" class="font-label text-label-sm text-on-surface-variant uppercase">Comando:</label>
+                  <select id="selHaremCmd" class="rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface px-md py-xs cursor-pointer">
+                    <option value="#wimage">#wimage</option>
+                    <option value="#winfo">#winfo</option>
+                  </select>
+                </div>
+
+                <div class="flex items-center gap-sm">
+                  <button type="button" onclick="enviarHarem()" class="inline-flex items-center gap-xs px-md py-sm rounded bg-success text-on-success hover:opacity-90 font-label text-label-lg">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+                    <span>ENVIAR COMANDOS</span>
+                  </button>
+                  <button type="button" onclick="detenerHarem()" class="inline-flex items-center gap-xs px-md py-sm rounded bg-danger text-on-danger hover:opacity-90 font-label text-label-lg">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">stop</span>
+                    <span>DETENER ENVÍO</span>
+                  </button>
+                </div>
+              </header>
+
+              <div class="overflow-y-auto max-h-[360px] border border-outline-variant rounded">
+                <table class="w-full text-left border-collapse">
+                  <thead class="bg-surface-container-low border-b border-outline-variant sticky top-0">
+                    <tr>
+                      <th class="px-md py-sm font-label text-label-sm text-on-surface-variant uppercase">Enviar</th>
+                      <th class="px-md py-sm font-label text-label-sm text-on-surface-variant uppercase">Personaje</th>
+                      <th class="px-md py-sm font-label text-label-sm text-on-surface-variant uppercase">Afinidad</th>
+                    </tr>
+                  </thead>
+                  <tbody id="haremBody" class="divide-y divide-outline-variant"></tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 3: CONFIGURACIÓN COMPLETA -->
+      <!-- =============================================================== -->
+      <section id="tabConfig" class="tab-view">
+        <div class="flex flex-col gap-xl">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl">
+            <!-- Card 1: Automatización Principal -->
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+              <header class="flex items-center justify-between border-b border-outline-variant pb-md">
+                <h2 class="font-headline text-headline-md text-on-surface">Automatización Principal (automation)</h2>
+                <span class="material-symbols-outlined text-primary" aria-hidden="true">settings_applications</span>
+              </header>
+
+              <div class="flex flex-col gap-md">
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Automatización habilitada (<code class="font-mono text-mono-sm text-on-primary-container">enabled</code>)</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="c_enabled" class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Modo simulación (<code class="font-mono text-mono-sm text-on-warning-container">dry_run</code>)</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="c_dry_run" class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Enviar #rw automático (<code class="font-mono text-mono-sm text-on-surface-variant">allow_roll_send</code>)</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="c_allow_roll_send" class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Reclamar con #c automático (<code class="font-mono text-mono-sm text-on-surface-variant">allow_claim</code>)</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="c_allow_claim" class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Reclamar rolls ajenos (<code class="font-mono text-mono-sm text-on-surface-variant">allow_claim_foreign</code>)</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="c_allow_claim_foreign" class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Pausar #rw si #c está en cooldown (<code class="font-mono text-mono-sm text-on-surface-variant">skip_roll_if_claim_cooldown</code>)</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="c_skip_roll_cd" class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+                  <div>
+                    <label for="c_roll_cmd" class="block font-label text-label-sm text-on-surface-variant mb-xs">Comando Roll</label>
+                    <input type="text" id="c_roll_cmd" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface" />
+                  </div>
+                  <div>
+                    <label for="c_claim_cmd" class="block font-label text-label-sm text-on-surface-variant mb-xs">Comando Claim</label>
+                    <input type="text" id="c_claim_cmd" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface" />
+                  </div>
+                  <div>
+                    <label for="c_roll_int" class="block font-label text-label-sm text-on-surface-variant mb-xs">Intervalo #rw (segundos)</label>
+                    <input type="number" id="c_roll_int" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="c_claim_cd" class="block font-label text-label-sm text-on-surface-variant mb-xs">Cooldown #c (minutos)</label>
+                    <input type="number" id="c_claim_cd" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="c_claim_delay" class="block font-label text-label-sm text-on-surface-variant mb-xs">Delay antes de enviar #c (s)</label>
+                    <input type="number" step="0.5" id="c_claim_delay" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="c_owner" class="block font-label text-label-sm text-on-surface-variant mb-xs">Nombre de dueño (owner_name)</label>
+                    <input type="text" id="c_owner" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface" />
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Card 2: Umbrales, Filtros y WhatsApp -->
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+              <header class="flex items-center justify-between border-b border-outline-variant pb-md">
+                <h2 class="font-headline text-headline-md text-on-surface">Umbrales de Valor, Filtros y WhatsApp</h2>
+                <span class="material-symbols-outlined text-secondary" aria-hidden="true">filter_alt</span>
+              </header>
+
+              <div class="flex flex-col gap-md">
+                <div class="grid grid-cols-3 gap-md">
+                  <div class="col-span-2">
+                    <label for="c_f_min" class="block font-label text-label-sm text-on-surface-variant mb-xs">Mujer valor mín (Animes normales)</label>
+                    <input type="number" id="c_f_min" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="c_f_cmp" class="block font-label text-label-sm text-on-surface-variant mb-xs">Operador</label>
+                    <select id="c_f_cmp" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface">
+                      <option>&gt;=</option>
+                      <option>&gt;</option>
+                      <option>==</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-md">
+                  <div class="col-span-2">
+                    <label for="c_m_min" class="block font-label text-label-sm text-on-surface-variant mb-xs">Hombre valor mín (Animes normales)</label>
+                    <input type="number" id="c_m_min" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="c_m_cmp" class="block font-label text-label-sm text-on-surface-variant mb-xs">Operador</label>
+                    <select id="c_m_cmp" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface">
+                      <option>&gt;=</option>
+                      <option>&gt;</option>
+                      <option>==</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
+                  <div>
+                    <label for="c_flt_min" class="block font-label text-label-sm text-on-surface-variant mb-xs">Filtro valor mínimo general</label>
+                    <input type="number" id="c_flt_min" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="c_lend_min" class="block font-label text-label-sm text-on-surface-variant mb-xs">Valor mín. para .prestar</label>
+                    <input type="number" id="c_lend_min" min="0" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="c_flt_regex" class="block font-label text-label-sm text-on-surface-variant mb-xs">Filtro Regex de Nombre</label>
+                    <input type="text" id="c_flt_regex" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface" />
+                  </div>
+                  <div>
+                    <label for="c_cd_global" class="block font-label text-label-sm text-on-surface-variant mb-xs">Cooldown global entre aceptados (s)</label>
+                    <input type="number" id="c_cd_global" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="c_cd_char" class="block font-label text-label-sm text-on-surface-variant mb-xs">Cooldown por personaje (s)</label>
+                    <input type="number" id="c_cd_char" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                </div>
+
+                <div>
+                  <label for="c_group_name" class="block font-label text-label-sm text-on-surface-variant mb-xs">Nombre del Grupo de WhatsApp</label>
+                  <input type="text" id="c_group_name" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-body text-body-md text-on-surface" />
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-md">
+                  <div>
+                    <label for="c_claim_re" class="block font-label text-label-sm text-on-surface-variant mb-xs">Regex de éxito de claim</label>
+                    <input type="text" id="c_claim_re" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface" />
+                  </div>
+                  <div>
+                    <label for="c_err_re" class="block font-label text-label-sm text-on-surface-variant mb-xs">Regex de error del bot</label>
+                    <input type="text" id="c_err_re" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-sm text-on-surface" />
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Prominent Full-Width Save Button -->
+          <button type="button" onclick="saveAllConfig()" class="w-full inline-flex items-center justify-center gap-sm px-xl py-md rounded-lg bg-primary text-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">save</span>
+            <span>GUARDAR CONFIGURACIÓN EN CALIENTE</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 4: ANIMES ESPECIALES Y REGISTRO DE RECLAMOS -->
+      <!-- =============================================================== -->
+      <section id="tabAnimes" class="tab-view">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl">
+          <!-- Card 1: Catálogo de Animes Especiales -->
+          <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+            <header class="flex items-center justify-between border-b border-outline-variant pb-md">
+              <h2 class="font-headline text-headline-md text-on-surface">🌸 Catálogo de Animes Especiales (Solo reclama Mujeres)</h2>
+              <span class="font-label text-label-sm text-on-primary-container bg-primary-container px-sm py-xs rounded-full shrink-0">Prioridad Máxima</span>
+            </header>
+
+            <div class="flex items-center gap-sm">
+              <input type="text" id="newAnimeInput" placeholder="Nombre del anime a agregar..." class="flex-1 px-md py-sm rounded bg-surface-container-low border border-outline-variant text-body-md text-on-surface" />
+              <button type="button" onclick="addSpecialAnime()" class="inline-flex items-center gap-xs px-md py-sm rounded bg-primary text-on-primary hover:opacity-90 font-label text-label-lg shrink-0">
+                <span class="material-symbols-outlined text-title-md" aria-hidden="true">add</span>
+                <span>Agregar Anime</span>
+              </button>
+            </div>
+
+            <div id="specialAnimesList" class="pill-list flex flex-wrap gap-sm max-h-80 overflow-y-auto p-sm bg-surface-container-low rounded border border-outline-variant"></div>
+          </article>
+
+          <!-- Card 2: Personajes Ya Reclamados -->
+          <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+            <header class="flex items-center justify-between gap-sm border-b border-outline-variant pb-md">
+              <h2 class="font-headline text-headline-md text-on-surface">🔒 Personajes Ya Reclamados (Anti-Duplicados)</h2>
+              <button type="button" onclick="clearClaimedRegistry()" class="inline-flex items-center gap-xs px-md py-xs rounded bg-danger text-on-danger hover:opacity-90 font-label text-label-sm shrink-0">
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">delete</span>
+                <span>Vaciar Todo</span>
+              </button>
+            </header>
+
+            <p class="font-body text-body-sm text-on-surface-variant -mt-sm">
+              Node.js bloquea cualquier reclamo repetido sobre estos personajes. Haz clic en ✕ si vendiste o liberaste alguno.
+            </p>
+
+            <div id="claimedCharsList" class="pill-list flex flex-wrap gap-sm max-h-80 overflow-y-auto p-sm bg-surface-container-low rounded border border-outline-variant"></div>
+          </article>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 5: PRÉSTAMOS Y DEUDAS -->
+      <!-- =============================================================== -->
+      <section id="tabLending" class="tab-view">
+        <div class="flex flex-col gap-xl">
+          <!-- Top Row: 3 KPI Metric Cards -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-xl">
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-sm">
+              <span class="font-label text-label-sm text-on-surface-variant uppercase">Total Préstamos Otorgados</span>
+              <h2 id="lendTotalGiven" class="font-mono text-mono-lg text-secondary tabular-nums">0</h2>
+            </article>
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-sm">
+              <span class="font-label text-label-sm text-on-success-container uppercase">Total Préstamos Devueltos</span>
+              <h2 id="lendTotalReturned" class="font-mono text-mono-lg text-on-success-container tabular-nums">0</h2>
+            </article>
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-sm">
+              <span class="font-label text-label-sm text-on-warning-container uppercase">Deudas Activas Pendientes</span>
+              <h2 id="lendTotalPending" class="font-mono text-mono-lg text-on-warning-container tabular-nums">0</h2>
+            </article>
+          </div>
+
+          <!-- 2-Column Tables -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl">
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg overflow-hidden flex flex-col">
+              <header class="px-xl py-lg border-b border-outline-variant">
+                <h2 class="font-headline text-headline-md text-on-surface">👥 Usuarios y Control de Deudas</h2>
+                <p class="font-body text-body-sm text-on-surface-variant mt-xs">
+                  Comando en WhatsApp: <code class="font-mono text-on-primary-container">.prestar</code> para activar con 28s anti-robo | <code class="font-mono text-on-primary-container">.devolver @usuario</code> para registrar pago.
+                </p>
+              </header>
+              <div class="overflow-x-auto max-h-96 overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead class="bg-surface-container-low border-b border-outline-variant sticky top-0">
+                    <tr>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Usuario</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Número</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Prestados</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Devueltos</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Deuda</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase text-right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lendUsersBody" class="divide-y divide-outline-variant">
+                    <tr><td colspan="6" class="px-md py-lg text-center text-on-surface-variant">Sin préstamos aún</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg overflow-hidden flex flex-col">
+              <header class="px-xl py-lg border-b border-outline-variant flex items-start justify-between gap-md">
+                <div>
+                  <h2 class="font-headline text-headline-md text-on-surface">📜 Historial Reciente de Reclamos Prestados</h2>
+                  <p class="font-body text-body-sm text-on-surface-variant mt-xs">
+                    Registro de waifus y personajes asegurados para otros jugadores (mínimo configurable o animes especiales).
+                  </p>
+                </div>
+                <button type="button" onclick="clearLendHistoryUI()" class="inline-flex items-center gap-xs px-md py-xs rounded bg-danger text-on-danger hover:opacity-90 font-label text-label-sm shrink-0">
+                  <span class="material-symbols-outlined text-body-md" aria-hidden="true">delete</span>
+                  <span>Vaciar Historial</span>
+                </button>
+              </header>
+              <div class="overflow-x-auto max-h-96 overflow-y-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead class="bg-surface-container-low border-b border-outline-variant sticky top-0">
+                    <tr>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Hora</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Para</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Personaje</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Valor</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Anime</th>
+                      <th class="px-md py-md font-label text-label-sm text-on-surface-variant uppercase">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lendHistoryBody" class="divide-y divide-outline-variant">
+                    <tr><td colspan="6" class="px-md py-lg text-center text-on-surface-variant">Sin historial de préstamos</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- =============================================================== -->
+      <!-- TAB 6: TRADE ENGINE & WISHLIST -->
+      <!-- =============================================================== -->
+      <section id="tabTrade" class="tab-view">
+        <div class="flex flex-col gap-xl">
+          <!-- Top 2-Column Grid -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl">
+            <!-- TARJETA 1: CONFIGURACIÓN DEL MOTOR DE TRADE -->
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+              <header class="flex items-center justify-between border-b border-outline-variant pb-md">
+                <div>
+                  <h2 class="font-headline text-headline-md text-on-surface">⚡ Reglas del Trade Engine Autónomo</h2>
+                  <p class="font-body text-body-sm text-on-surface-variant mt-xs">
+                    Gestiona cómo evalúa el bot las ofertas entrantes de trade de otros jugadores.
+                  </p>
+                </div>
+                <span class="material-symbols-outlined text-primary shrink-0" aria-hidden="true">swap_horiz</span>
+              </header>
+
+              <div class="flex flex-col gap-md">
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Activar Trade Engine Autónomo</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="t_enabled" checked class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Auto-Aceptar si me dan Waifu Favorita por Genérico</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="t_auto_fav" checked class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Auto-Rechazar si me piden Personajes o Animes Intocables</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="t_auto_rej" checked class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Avisar a mi chat privado 'Me (You)' en WhatsApp</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="t_notify_me" checked class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <div class="grid grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+                  <div>
+                    <label for="t_margin" class="block font-label text-label-sm text-on-surface-variant mb-xs">Margen de Tolerancia (± %)</label>
+                    <input type="number" id="t_margin" value="15" min="0" max="100" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                  <div>
+                    <label for="t_timeout" class="block font-label text-label-sm text-on-surface-variant mb-xs">Tiempo de Espera (segundos)</label>
+                    <input type="number" id="t_timeout" value="60" min="15" max="300" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+                  </div>
+                </div>
+              </div>
+
+              <button type="button" onclick="saveTradeConfig()" class="mt-auto px-lg py-sm rounded bg-primary text-on-primary hover:opacity-90 font-label text-label-lg">
+                Guardar Configuración de Trade
+              </button>
+            </article>
+
+            <!-- TARJETA 2: WISHLIST PERSONAL & ANIME WISHLIST -->
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+              <header class="border-b border-outline-variant pb-md">
+                <h2 class="font-headline text-headline-md text-on-surface">🌟 Wishlist Personal &amp; Anime Wishlist</h2>
+              </header>
+
+              <div class="flex flex-col gap-sm">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase">Wishlist Personal (Alertas a tu Privado)</span>
+                <p class="font-body text-body-sm text-on-surface-variant">
+                  Cuando cualquier usuario tire un roll con estos personajes en el grupo, el bot te enviará una alerta inmediata a tu chat personal de WhatsApp y al navegador.
+                </p>
+                <div class="flex items-center gap-sm">
+                  <input type="text" id="newWishInput" placeholder="Nombre del personaje (ej. Rem, Asuna)..." class="flex-1 px-md py-sm rounded bg-surface-container-low border border-outline-variant text-body-md text-on-surface" />
+                  <button type="button" onclick="addWishlistChar()" class="px-md py-sm rounded bg-primary text-on-primary hover:opacity-90 font-label text-label-lg shrink-0">+ Agregar a Wishlist</button>
+                </div>
+                <div id="wishlistPills" class="pill-list flex flex-wrap gap-sm max-h-40 overflow-y-auto p-sm bg-surface-container-low rounded border border-outline-variant"></div>
+              </div>
+
+              <div class="flex flex-col gap-sm pt-sm border-t border-outline-variant">
+                <span class="font-label text-label-sm text-on-surface-variant uppercase">🎬 Anime Wishlist (Animes Deseados)</span>
+                <p class="font-body text-body-sm text-on-surface-variant">
+                  Al salir rolls o fichas de estos animes, el bot alertará al grupo con menciones y te avisará por privado con personaje, dueño y poder.
+                </p>
+                <div class="flex items-center gap-sm">
+                  <input type="text" id="newAnimeWishInput" placeholder="Nombre del anime (ej. Sword Art Online)..." class="flex-1 px-md py-sm rounded bg-surface-container-low border border-outline-variant text-body-md text-on-surface" />
+                  <button type="button" onclick="addAnimeWishlistEntry()" class="px-md py-sm rounded bg-primary text-on-primary hover:opacity-90 font-label text-label-lg shrink-0">+ Agregar Anime</button>
+                </div>
+                <div id="animeWishlistPills" class="pill-list flex flex-wrap gap-sm max-h-40 overflow-y-auto p-sm bg-surface-container-low rounded border border-outline-variant"></div>
+              </div>
+            </article>
+          </div>
+
+          <!-- Bottom 2-Column Grid: INTOCABLES -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-xl">
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-md">
+              <header class="border-b border-outline-variant pb-md">
+                <h2 class="font-headline text-headline-md text-on-surface">🔒 Personajes Intocables (Bloqueo Total)</h2>
+                <p class="font-body text-body-sm text-on-surface-variant mt-xs">
+                  Personajes protegidos que NUNCA saldrán en ningún trade. El bot auto-rechazará cualquier oferta que intente pedirlos.
+                </p>
+              </header>
+              <div class="flex items-center gap-sm">
+                <input type="text" id="newIntocablePjInput" placeholder="Nombre del personaje intocable..." class="flex-1 px-md py-sm rounded bg-surface-container-low border border-outline-variant text-body-md text-on-surface" />
+                <button type="button" onclick="addIntocablePj()" class="px-md py-sm rounded bg-danger text-on-danger hover:opacity-90 font-label text-label-lg shrink-0">+ Proteger Personaje</button>
+              </div>
+              <div id="intocablesPjPills" class="pill-list flex flex-wrap gap-sm max-h-56 overflow-y-auto p-sm bg-surface-container-low rounded border border-outline-variant"></div>
+            </article>
+
+            <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-md">
+              <header class="border-b border-outline-variant pb-md">
+                <h2 class="font-headline text-headline-md text-on-surface">🌸 Animes Intocables Adicionales</h2>
+                <p class="font-body text-body-sm text-on-surface-variant mt-xs">
+                  Animes adicionales cuyas waifus/personajes jamás serán entregados en un trade (además de los de tu catálogo especial).
+                </p>
+              </header>
+              <div class="flex items-center gap-sm">
+                <input type="text" id="newIntocableAnimeInput" placeholder="Nombre del anime intocable..." class="flex-1 px-md py-sm rounded bg-surface-container-low border border-outline-variant text-body-md text-on-surface" />
+                <button type="button" onclick="addIntocableAnime()" class="px-md py-sm rounded bg-danger text-on-danger hover:opacity-90 font-label text-label-lg shrink-0">+ Proteger Anime</button>
+              </div>
+              <div id="intocablesAnimePills" class="pill-list flex flex-wrap gap-sm max-h-56 overflow-y-auto p-sm bg-surface-container-low rounded border border-outline-variant"></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- FLOATING OVERLAY: MODAL FLOTANTE DE TRADE EN TIEMPO REAL -->
+    <aside id="tradeModal" style="display:none;" class="fixed bottom-xl right-xl z-40 w-96 max-w-full bg-surface-container/95 backdrop-blur-md border border-primary/70 rounded-lg p-lg flex-col gap-md shadow-2xl">
+      <header class="flex items-center justify-between gap-sm border-b border-outline-variant pb-sm">
+        <div class="flex items-center gap-sm">
+          <span class="material-symbols-outlined text-secondary text-title-md" aria-hidden="true">swap_horiz</span>
+          <div>
+            <h3 class="font-title text-title-md text-on-surface">Propuesta de Trade Recibida</h3>
+            <p class="font-mono text-mono-sm text-on-surface-variant">De: <span id="mTradeFrom">@Usuario</span></p>
+          </div>
+        </div>
+        <span id="tradeTimerBadge" class="badge warn font-mono tabular-nums">60s</span>
+      </header>
+
+      <div class="grid grid-cols-2 gap-sm">
+        <div class="bg-success-container/60 border border-outline-variant rounded p-md flex flex-col gap-xs">
+          <span class="font-label text-label-sm text-on-success-container uppercase">🎁 Te ofrecen</span>
+          <span id="mTradeOffered" class="font-label text-label-lg text-on-surface">-</span>
+        </div>
+
+        <div class="bg-danger-container/60 border border-outline-variant rounded p-md flex flex-col gap-xs">
+          <span class="font-label text-label-sm text-on-danger-container uppercase">🏷️ Te piden</span>
+          <span id="mTradeRequested" class="font-label text-label-lg text-on-surface">-</span>
+        </div>
+      </div>
+
+      <p id="mTradeReason" class="font-body text-body-sm text-on-surface-variant italic">Evaluando...</p>
+
+      <footer class="grid grid-cols-2 gap-sm">
+        <button type="button" onclick="respondTradeModal('accept')" class="inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-success text-on-success hover:opacity-90 font-label text-label-lg">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+          <span>Aceptar Trade</span>
+        </button>
+        <button type="button" onclick="respondTradeModal('reject')" class="inline-flex items-center justify-center gap-xs px-md py-sm rounded bg-danger text-on-danger hover:opacity-90 font-label text-label-lg">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">cancel</span>
+          <span>Rechazar</span>
+        </button>
+      </footer>
+    </aside>
+
+    <!-- IMAGE LIGHTBOX MODAL (HD) -->
+    <div id="lightboxModal" class="fixed inset-0 z-50 bg-background/85 backdrop-blur-md hidden items-center justify-center p-xl" onclick="closeLightbox()">
+      <div class="bg-surface-container border border-outline-variant rounded-lg p-lg max-w-lg w-full flex flex-col gap-md shadow-2xl" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-md border-b border-outline-variant pb-sm">
+          <span id="lightboxTitle" class="font-title text-title-md text-on-surface truncate">Personaje — Anime</span>
+          <button type="button" aria-label="Cerrar" onclick="closeLightbox()" class="w-8 h-8 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface flex items-center justify-center shrink-0 text-lg font-bold">×</button>
+        </div>
+        <img id="lightboxImg" src="" alt="Personaje" class="w-full max-h-[75vh] object-contain rounded border border-outline-variant bg-surface-container-low" />
+      </div>
+    </div>
+
+  </div>
+
+<script>
+  let ws;
+  let currentConfig = {};
+  let specialAnimes = [];
+  let wishlistChars = [];
+  let animeWishlist = [];
+  let intocablesData = { animes: [], personajes: [] };
+  let currentPendingTrade = null;
+  let tradeTimerInterval = null;
+  let claimedCharacters = [];
+  let parsedHaremChars = [];
+
+  function connectWs() {
+    ws = new WebSocket(`ws://${location.host}`);
+    ws.onopen = () => sendCmd("getInitState");
+    ws.onclose = () => {
+      document.getElementById("statusText").textContent = "Desconectado del servidor. Reintentando...";
+      setTimeout(connectWs, 2000);
+    };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      handleServerMsg(msg);
+    };
+  }
+
+  function sendCmd(cmd, extra = {}) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ id: Date.now(), cmd, ...extra }));
+    }
+  }
+
+  function handleServerMsg(msg) {
+    if (msg.config && msg.rolls) {
+      currentConfig = msg.config;
+      specialAnimes = msg.specialAnimes || [];
+      claimedCharacters = msg.claimedCharacters || [];
+      wishlistChars = msg.wishlist || [];
+      animeWishlist = msg.animeWishlist || [];
+      intocablesData = msg.intocables || { animes: [], personajes: [] };
+      populateConfigForm(currentConfig);
+      populateTradeForm(currentConfig.trade);
+      renderSpecialAnimes();
+      renderClaimedChars();
+      renderWishlistPills();
+      renderAnimeWishlistPills();
+      renderIntocablesPills();
+      if (msg.lending) renderLendingUI(msg.lending);
+      if (msg.pendingTrade) showTradeModal(msg.pendingTrade);
+      const tbody = document.getElementById("rollsBody");
+      tbody.innerHTML = "";
+      (msg.rolls || []).forEach((r) => appendRollRow(r, false));
+      filterRolls();
+      if (msg.status) updateHeaderStatus(msg.status);
+      return;
+    }
+
+    if (msg.type === "bot_status") updateHeaderStatus(msg);
+    if (msg.type === "roll_processed") appendRollRow(msg.roll, true);
+    if (msg.type === "roll_image_ready") updateRollAvatar(msg.messageId, msg.imageUrl);
+    if (msg.type === "lending_updated" || msg.lending) {
+      renderLendingUI(msg.lending);
+    }
+    if (msg.type === "wishlist_updated") {
+      wishlistChars = msg.wishlist || [];
+      renderWishlistPills();
+    }
+    if (msg.type === "anime_wishlist_updated") {
+      animeWishlist = msg.animes || [];
+      renderAnimeWishlistPills();
+    }
+    if (msg.type === "intocables_updated") {
+      intocablesData = msg.intocables || { animes: [], personajes: [] };
+      renderIntocablesPills();
+    }
+    if (msg.type === "trade_proposal_pending") {
+      showTradeModal(msg.proposal);
+    }
+    if (msg.type === "trade_resolved") {
+      hideTradeModal();
+    }
+    if (msg.type === "wishlist_alert") {
+      showWishlistToast(msg.roll, msg.rolledBy);
+    }
+    if (msg.type === "anime_wishlist_alert") {
+      showAnimeWishlistToast(msg.roll, msg.anime);
+    }
+    if (msg.type === "catalog_updated") {
+      specialAnimes = msg.specialAnimes || [];
+      renderSpecialAnimes();
+    }
+    if (msg.type === "claimed_updated") {
+      claimedCharacters = msg.claimedCharacters || [];
+      renderClaimedChars();
+    }
+    if (msg.type === "event_logged" && msg.claimedChar) {
+      if (!claimedCharacters.includes(msg.claimedChar)) {
+        claimedCharacters.push(msg.claimedChar);
+        renderClaimedChars();
+      }
+    }
+    if (msg.chars) {
+      parsedHaremChars = msg.chars;
+      renderHaremTable();
+    }
+    if (msg.type === "harem_progress") {
+      document.getElementById("haremStatus").textContent =
+        msg.remaining === 0
+          ? `✅ Revisión completa: ${msg.sentCount} enviados`
+          : `Enviados: ${msg.sentCount} | En cola: ${msg.remaining} (${msg.cmd})`;
+    }
+    if (msg.type === "harem_cleared") {
+      document.getElementById("haremStatus").textContent = "🛑 Cola vaciada, envío cancelado";
+    }
+  }
+
+  function updateHeaderStatus(st) {
+    const waBadge = document.getElementById("waBadge");
+    waBadge.textContent = st.connected ? `WA Conectado (${(st.myJid || "").split("@")[0]})` : "WA Desconectado";
+    waBadge.className = "badge " + (st.connected ? "ok" : "err");
+
+    document.getElementById("btnStart").disabled = st.monitorActive;
+    document.getElementById("btnStop").disabled = !st.monitorActive;
+
+    const rSec = st.nextRollSec || 0;
+    document.getElementById("cdRollBadge").textContent =
+      `Próx #rw: ${Math.floor(rSec / 60)}m ${rSec % 60}s`;
+
+    const cSec = st.claimCooldownSec || 0;
+    document.getElementById("cdClaimBadge").textContent =
+      `Cooldown #c: ${Math.floor(cSec / 60)}m ${cSec % 60}s`;
+
+    if (st.statusText) {
+      document.getElementById("statusText").textContent = st.statusText;
+    }
+  }
+
+  function escapeAttr(str) {
+    return String(str || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/'/g, "&#39;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  function renderAvatarCellHtml(imageUrl, nombre, fuente) {
+    const title = `${nombre || "Personaje"} — ${fuente || "Desconocido"}`;
+    if (imageUrl) {
+      return `<button type="button" data-url="${escapeAttr(imageUrl)}" data-title="${escapeAttr(title)}" onclick="openLightbox(this.dataset.url, this.dataset.title)" class="group relative block w-10 h-10 rounded overflow-hidden border border-outline-variant hover:border-primary focus:outline-none focus:ring-2 focus:ring-primary transition-colors"><img src="${escapeAttr(imageUrl)}" alt="${escapeAttr(nombre)}" class="w-10 h-10 object-cover" loading="lazy" /></button>`;
+    }
+    return `<div class="w-10 h-10 rounded bg-surface-container-low border border-outline-variant flex items-center justify-center text-on-surface-variant/50"><span class="material-symbols-outlined text-title-md" aria-hidden="true">image</span></div>`;
+  }
+
+  function updateRollAvatar(messageId, imageUrl) {
+    if (!messageId || !imageUrl) return;
+    const row = document.querySelector(`tr.roll-row[data-msg-id="${CSS.escape(messageId)}"]`);
+    if (!row) return;
+    const cell = row.querySelector(".roll-avatar-cell");
+    if (!cell) return;
+    cell.innerHTML = renderAvatarCellHtml(imageUrl, row.getAttribute("data-char"), row.getAttribute("data-anime"));
+  }
+
+  function openLightbox(url, title) {
+    const modal = document.getElementById("lightboxModal");
+    const img = document.getElementById("lightboxImg");
+    const ttl = document.getElementById("lightboxTitle");
+    if (!modal || !img || !ttl || !url) return;
+    img.src = url;
+    ttl.textContent = title || "Personaje";
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
+
+  function closeLightbox() {
+    const modal = document.getElementById("lightboxModal");
+    if (!modal) return;
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeLightbox();
+  });
+
+  function appendRollRow(r, prepend = true) {
+    const tbody = document.getElementById("rollsBody");
+    const tr = document.createElement("tr");
+    const timeStr = (r.detectedAt || "").replace("T", " ").slice(0, 19);
+    const originVal = r.isOwn ? "PROPIO" : "AJENO";
+    const eligibleVal = r.accepted ? "Sí" : "No";
+    tr.className = "roll-row hover:bg-surface-container-high transition-colors duration-state-change";
+    tr.setAttribute("data-msg-id", r.messageId || "");
+    tr.setAttribute("data-char", r.nombre || "");
+    tr.setAttribute("data-anime", r.fuente || "");
+    tr.setAttribute("data-origin", originVal);
+    tr.setAttribute("data-eligible", eligibleVal);
+    tr.innerHTML = `
+      <td class="px-md py-sm roll-avatar-cell">${renderAvatarCellHtml(r.imageUrl, r.nombre, r.fuente)}</td>
+      <td class="px-md py-sm font-mono text-mono-md text-on-surface-variant tabular-nums">${timeStr}</td>
+      <td class="px-md py-sm font-label text-label-lg text-on-surface"><strong>${r.nombre}</strong></td>
+      <td class="px-md py-sm font-body text-body-md text-on-surface-variant">${r.genero}</td>
+      <td class="px-md py-sm"><span class="font-mono text-mono-md text-on-primary-container bg-primary-container px-sm py-xs rounded tabular-nums">${r.valor}</span></td>
+      <td class="px-md py-sm font-body text-body-md text-on-surface">${r.estado}</td>
+      <td class="px-md py-sm font-body text-body-md text-on-surface">${r.fuente}</td>
+      <td class="px-md py-sm"><span class="badge">${originVal}</span></td>
+      <td class="px-md py-sm"><span class="badge ${r.accepted ? "ok" : "err"}">${eligibleVal}</span></td>
+      <td class="px-md py-sm font-mono text-mono-sm text-on-surface-variant">${r.reasons || ""}</td>
+    `;
+    if (prepend && tbody.firstChild) tbody.insertBefore(tr, tbody.firstChild);
+    else tbody.appendChild(tr);
+    while (tbody.children.length > 250) tbody.removeChild(tbody.lastChild);
+    filterRolls();
+  }
+
+  function filterRolls() {
+    const searchEl = document.getElementById("roll-search");
+    const eligEl = document.getElementById("filter-eligible");
+    const originEl = document.getElementById("filter-origin");
+    const countEl = document.getElementById("roll-count");
+    if (!searchEl || !eligEl || !originEl) return;
+
+    const query = searchEl.value.toLowerCase().trim();
+    const elig = eligEl.value;
+    const origin = originEl.value;
+
+    let visible = 0;
+    document.querySelectorAll(".roll-row").forEach((row) => {
+      const charName = (row.getAttribute("data-char") || "").toLowerCase();
+      const animeName = (row.getAttribute("data-anime") || "").toLowerCase();
+      const rowElig = row.getAttribute("data-eligible") || "";
+      const rowOrigin = row.getAttribute("data-origin") || "";
+
+      const matchQuery = !query || charName.includes(query) || animeName.includes(query);
+      const matchElig = elig === "all" || rowElig === elig;
+      const matchOrigin = origin === "all" || rowOrigin === origin;
+
+      if (matchQuery && matchElig && matchOrigin) {
+        row.style.display = "";
+        visible++;
+      } else {
+        row.style.display = "none";
+      }
+    });
+    if (countEl) countEl.textContent = visible;
+  }
+
+  function populateConfigForm(cfg) {
+    const a = cfg.automation || {};
+    const f = cfg.filters || {};
+    const c = cfg.cooldowns || {};
+    const w = cfg.whatsapp || {};
+
+    document.getElementById("c_enabled").checked = !!a.enabled;
+    document.getElementById("c_dry_run").checked = !!a.dry_run;
+    document.getElementById("c_allow_roll_send").checked = !!a.allow_roll_send;
+    document.getElementById("c_allow_claim").checked = !!a.allow_claim;
+    document.getElementById("c_allow_claim_foreign").checked = !!a.allow_claim_foreign;
+    document.getElementById("c_skip_roll_cd").checked = !!a.skip_roll_if_claim_cooldown;
+    document.getElementById("c_roll_cmd").value = a.roll_command || "#rw";
+    document.getElementById("c_claim_cmd").value = a.claim_command || "#c";
+    document.getElementById("c_roll_int").value = a.roll_interval_sec ?? 900;
+    document.getElementById("c_claim_cd").value = a.claim_cooldown_minutes ?? 30;
+    document.getElementById("c_claim_delay").value = a.claim_delay_sec ?? 2.0;
+    document.getElementById("c_owner").value = a.owner_name || "";
+
+    document.getElementById("c_f_cmp").value = a.female_compare || ">=";
+    document.getElementById("c_f_min").value = a.female_min_valor ?? 10000;
+    document.getElementById("c_m_cmp").value = a.male_compare || ">=";
+    document.getElementById("c_m_min").value = a.male_min_valor ?? 15000;
+    document.getElementById("c_lend_min").value = a.lend_min_valor ?? 15000;
+
+    document.getElementById("c_flt_min").value = f.min_valor ?? 0;
+    document.getElementById("c_flt_regex").value = f.nombre_regex || "";
+    document.getElementById("c_cd_global").value = c.global_seconds ?? 0;
+    document.getElementById("c_cd_char").value = c.per_character_seconds ?? 0;
+    document.getElementById("c_group_name").value = w.group_name || "Sword Art";
+    document.getElementById("c_claim_re").value = a.claim_success_regex || "";
+    document.getElementById("c_err_re").value = a.bot_error_regex || "";
+  }
+
+  function saveAllConfig() {
+    const newCfg = {
+      whatsapp: {
+        ...currentConfig.whatsapp,
+        group_name: document.getElementById("c_group_name").value.trim(),
+      },
+      filters: {
+        ...currentConfig.filters,
+        min_valor: Number(document.getElementById("c_flt_min").value),
+        nombre_regex: document.getElementById("c_flt_regex").value.trim(),
+      },
+      cooldowns: {
+        global_seconds: Number(document.getElementById("c_cd_global").value),
+        per_character_seconds: Number(document.getElementById("c_cd_char").value),
+      },
+      automation: {
+        ...currentConfig.automation,
+        enabled: document.getElementById("c_enabled").checked,
+        dry_run: document.getElementById("c_dry_run").checked,
+        allow_roll_send: document.getElementById("c_allow_roll_send").checked,
+        allow_claim: document.getElementById("c_allow_claim").checked,
+        allow_claim_foreign: document.getElementById("c_allow_claim_foreign").checked,
+        skip_roll_if_claim_cooldown: document.getElementById("c_skip_roll_cd").checked,
+        roll_command: document.getElementById("c_roll_cmd").value.trim(),
+        claim_command: document.getElementById("c_claim_cmd").value.trim(),
+        roll_interval_sec: Number(document.getElementById("c_roll_int").value),
+        claim_cooldown_minutes: Number(document.getElementById("c_claim_cd").value),
+        claim_delay_sec: Number(document.getElementById("c_claim_delay").value),
+        owner_name: document.getElementById("c_owner").value.trim(),
+        female_compare: document.getElementById("c_f_cmp").value,
+        female_min_valor: Number(document.getElementById("c_f_min").value),
+        male_compare: document.getElementById("c_m_cmp").value,
+        male_min_valor: Number(document.getElementById("c_m_min").value),
+        lend_min_valor: Number(document.getElementById("c_lend_min").value || 15000),
+        claim_success_regex: document.getElementById("c_claim_re").value.trim(),
+        bot_error_regex: document.getElementById("c_err_re").value.trim(),
+      },
+    };
+    sendCmd("saveConfig", { config: newCfg });
+    document.getElementById("statusText").textContent = "✅ Configuración guardada en caliente";
+  }
+
+  function renderSpecialAnimes() {
+    const box = document.getElementById("specialAnimesList");
+    box.innerHTML = "";
+    specialAnimes.forEach((anime, idx) => {
+      const el = document.createElement("span");
+      el.className = "pill";
+      el.innerHTML = `${anime} <button type="button" onclick="removeSpecialAnime(${idx})">✕</button>`;
+      box.appendChild(el);
+    });
+  }
+
+  function addSpecialAnime() {
+    const inp = document.getElementById("newAnimeInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    specialAnimes.push(val);
+    inp.value = "";
+    sendCmd("saveSpecialAnimes", { animes: specialAnimes });
+  }
+
+  function removeSpecialAnime(idx) {
+    specialAnimes.splice(idx, 1);
+    sendCmd("saveSpecialAnimes", { animes: specialAnimes });
+  }
+
+  function renderClaimedChars() {
+    const box = document.getElementById("claimedCharsList");
+    box.innerHTML = "";
+    claimedCharacters.forEach((name) => {
+      const el = document.createElement("span");
+      el.className = "pill";
+      el.innerHTML = `${name} <button type="button" onclick="sendCmd('unclaimChar', { name: '${name.replace(/'/g, "\\'")}' })">✕</button>`;
+      box.appendChild(el);
+    });
+  }
+
+  function clearClaimedRegistry() {
+    if (confirm("¿Seguro que deseas vaciar el registro de personajes ya reclamados?")) {
+      sendCmd("clearClaimed");
+    }
+  }
+
+  function revisarHarem() {
+    const text = document.getElementById("txtHaremRaw").value;
+    const minAfinidad = Number(document.getElementById("spinMinAf").value || 0);
+    sendCmd("parseHarem", { text, minAfinidad });
+  }
+
+  function renderHaremTable() {
+    const tbody = document.getElementById("haremBody");
+    tbody.innerHTML = "";
+    parsedHaremChars.forEach((ch) => {
+      const tr = document.createElement("tr");
+      tr.className = "hover:bg-surface-container-high transition-colors duration-state-change";
+      tr.innerHTML = `
+        <td class="px-md py-sm"><input type="checkbox" class="harem-chk rounded bg-surface-container border-outline text-primary focus:ring-0" data-name="${ch.nombre}" checked /></td>
+        <td class="px-md py-sm font-label text-label-lg text-on-surface">${ch.nombre}</td>
+        <td class="px-md py-sm font-mono text-mono-md text-on-primary-container tabular-nums">${ch.afinidad}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+    document.getElementById("haremStatus").textContent = `Parseados: ${parsedHaremChars.length} personajes`;
+  }
+
+  function enviarHarem() {
+    const checks = document.querySelectorAll(".harem-chk:checked");
+    const names = Array.from(checks).map((c) => c.getAttribute("data-name"));
+    if (names.length === 0) {
+      document.getElementById("haremStatus").textContent = "⚠️ No hay personajes marcados";
+      return;
+    }
+    const cmdPrefix = document.getElementById("selHaremCmd") ? document.getElementById("selHaremCmd").value : "#wimage";
+    sendCmd("enqueueHarem", {
+      names,
+      commandPrefix: cmdPrefix,
+      delaySec: Number(document.getElementById("spinHaremDelay").value || 2),
+      pauseAuto: document.getElementById("chkPauseAuto").checked,
+    });
+  }
+
+  function detenerHarem() { sendCmd("clearHaremQueue"); }
+  function toggleMonitor(active) { sendCmd("toggleMonitor", { active }); }
+  function sendManual(text) { sendCmd("manualCommand", { text }); }
+
+  function renderLendingUI(data) {
+    if (!data) return;
+    const stats = data.stats || {};
+    const totalGiven = stats.totalPrestamos || 0;
+    const totalRet = stats.totalDevueltos || 0;
+    const totalPend = Math.max(0, totalGiven - totalRet);
+
+    const elGiven = document.getElementById("lendTotalGiven");
+    const elRet = document.getElementById("lendTotalReturned");
+    const elPend = document.getElementById("lendTotalPending");
+    if (elGiven) elGiven.textContent = totalGiven;
+    if (elRet) elRet.textContent = totalRet;
+    if (elPend) elPend.textContent = totalPend;
+
+    const usersBody = document.getElementById("lendUsersBody");
+    if (usersBody) {
+      const usersList = Object.values(data.users || {});
+      if (usersList.length === 0) {
+        usersBody.innerHTML = '<tr><td colspan="6" class="px-md py-lg text-center text-on-surface-variant">Sin préstamos registrados</td></tr>';
+      } else {
+        usersBody.innerHTML = "";
+        usersList.sort((a, b) => (b.deudaActual || 0) - (a.deudaActual || 0));
+        usersList.forEach((u) => {
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-surface-container-high transition-colors duration-state-change";
+          const hasDebt = (u.deudaActual || 0) > 0;
+          tr.innerHTML = `
+            <td class="px-md py-md font-label text-label-lg text-on-surface"><strong>${u.name || u.number}</strong></td>
+            <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant">${u.number}</td>
+            <td class="px-md py-md font-mono text-mono-md text-on-surface tabular-nums">${u.prestamosHechos || 0}</td>
+            <td class="px-md py-md font-mono text-mono-md text-on-surface tabular-nums">${u.prestamosDevueltos || 0}</td>
+            <td class="px-md py-md"><span class="badge ${hasDebt ? "err" : "ok"}">${u.deudaActual || 0}</span></td>
+            <td class="px-md py-md text-right">
+              <div class="inline-flex items-center gap-xs">
+                <button type="button" class="px-md py-xs rounded bg-success text-on-success hover:opacity-90 font-label text-label-sm" onclick="returnClaimManual('${u.jid || u.number}')">
+                  +1 Devolución
+                </button>
+                <button type="button" class="px-md py-xs rounded bg-danger text-on-danger hover:opacity-90 font-label text-label-sm" onclick="deleteLendUserManual('${u.jid || u.number}', '${escapeAttr(u.name || u.number)}')">
+                  Eliminar
+                </button>
+              </div>
+            </td>
+          `;
+          usersBody.appendChild(tr);
+        });
+      }
+    }
+
+    const histBody = document.getElementById("lendHistoryBody");
+    if (histBody) {
+      const historyList = data.history || [];
+      if (historyList.length === 0) {
+        histBody.innerHTML = '<tr><td colspan="6" class="px-md py-lg text-center text-on-surface-variant">Sin historial de préstamos</td></tr>';
+      } else {
+        histBody.innerHTML = "";
+        historyList.forEach((h) => {
+          const tr = document.createElement("tr");
+          tr.className = "hover:bg-surface-container-high transition-colors duration-state-change";
+          const timeStr = (h.timestamp || "").replace("T", " ").slice(0, 16);
+          tr.innerHTML = `
+            <td class="px-md py-md font-mono text-mono-sm text-on-surface-variant tabular-nums">${timeStr}</td>
+            <td class="px-md py-md font-label text-label-lg text-on-surface"><strong>${h.userName || h.userNumber}</strong></td>
+            <td class="px-md py-md font-body text-body-md text-on-surface">${h.character} ${h.isSpecial ? "🌸" : ""}</td>
+            <td class="px-md py-md font-mono text-mono-md text-on-primary-container tabular-nums">${h.valor}</td>
+            <td class="px-md py-md font-body text-body-md text-on-surface-variant">${h.fuente}</td>
+            <td class="px-md py-md"><span class="badge ${h.returned ? "ok" : "err"}">${h.returned ? "Devuelto" : "Pendiente"}</span></td>
+          `;
+          histBody.appendChild(tr);
+        });
+      }
+    }
+  }
+
+  function returnClaimManual(userKey) {
+    if (confirm(`¿Registrar +1 devolución de claim para ${userKey}?`)) {
+      sendCmd("returnLend", { userJid: userKey, count: 1 });
+    }
+  }
+
+  function deleteLendUserManual(userKey, userLabel) {
+    if (confirm(`¿Seguro que deseas eliminar a "${userLabel || userKey}" de Préstamos y Deudas? Esta acción no se puede deshacer.`)) {
+      sendCmd("deleteLendUser", { userJid: userKey });
+    }
+  }
+
+  function clearLendHistoryUI() {
+    if (confirm("¿Seguro que deseas vaciar todo el historial reciente de préstamos?")) {
+      sendCmd("clearLendHistory");
+    }
+  }
+
+  function populateTradeForm(t = {}) {
+    document.getElementById("t_enabled").checked = t.enabled !== false;
+    document.getElementById("t_margin").value = t.margin_percent ?? 15;
+    document.getElementById("t_auto_fav").checked = t.auto_accept_favorites !== false;
+    document.getElementById("t_auto_rej").checked = t.auto_reject_intocables !== false;
+    document.getElementById("t_notify_me").checked = t.notify_private_me !== false;
+    document.getElementById("t_timeout").value = t.consult_timeout_sec ?? 60;
+  }
+
+  function saveTradeConfig() {
+    const tradeCfg = {
+      ...((currentConfig && currentConfig.trade) || {}),
+      enabled: document.getElementById("t_enabled").checked,
+      margin_percent: Number(document.getElementById("t_margin").value || 15),
+      auto_accept_favorites: document.getElementById("t_auto_fav").checked,
+      auto_reject_intocables: document.getElementById("t_auto_rej").checked,
+      notify_private_me: document.getElementById("t_notify_me").checked,
+      consult_timeout_sec: Number(document.getElementById("t_timeout").value || 60),
+    };
+    sendCmd("saveConfig", { config: { trade: tradeCfg } });
+    document.getElementById("statusText").textContent = "✅ Configuración de Trade guardada";
+  }
+
+  function renderWishlistPills() {
+    const box = document.getElementById("wishlistPills");
+    if (!box) return;
+    box.innerHTML = "";
+    wishlistChars.forEach((ch, idx) => {
+      const el = document.createElement("span");
+      el.className = "pill";
+      el.innerHTML = `🌟 ${ch} <button type="button" onclick="removeWishlistChar(${idx})">✕</button>`;
+      box.appendChild(el);
+    });
+  }
+
+  function addWishlistChar() {
+    const inp = document.getElementById("newWishInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    wishlistChars.push(val);
+    inp.value = "";
+    sendCmd("saveWishlist", { characters: wishlistChars });
+  }
+
+  function removeWishlistChar(idx) {
+    wishlistChars.splice(idx, 1);
+    sendCmd("saveWishlist", { characters: wishlistChars });
+  }
+
+  function renderAnimeWishlistPills() {
+    const box = document.getElementById("animeWishlistPills");
+    if (!box) return;
+    box.innerHTML = "";
+    animeWishlist.forEach((an, idx) => {
+      const el = document.createElement("span");
+      el.className = "pill";
+      el.innerHTML = `🎬 ${an} <button type="button" onclick="removeAnimeWishlistEntry(${idx})">✕</button>`;
+      box.appendChild(el);
+    });
+  }
+
+  function addAnimeWishlistEntry() {
+    const inp = document.getElementById("newAnimeWishInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    animeWishlist.push(val);
+    inp.value = "";
+    sendCmd("saveAnimeWishlist", { animes: animeWishlist });
+  }
+
+  function removeAnimeWishlistEntry(idx) {
+    animeWishlist.splice(idx, 1);
+    sendCmd("saveAnimeWishlist", { animes: animeWishlist });
+  }
+
+  function showAnimeWishlistToast(roll, anime) {
+    const text = `🎬 ¡Salió ${roll?.nombre || "personaje"} (${anime || roll?.fuente})!`;
+    document.getElementById("statusText").textContent = text;
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification("Anime Wishlist Alert", { body: text });
+    }
+  }
+
+  function renderIntocablesPills() {
+    const pjBox = document.getElementById("intocablesPjPills");
+    if (pjBox) {
+      pjBox.innerHTML = "";
+      (intocablesData.personajes || []).forEach((p, idx) => {
+        const el = document.createElement("span");
+        el.className = "pill";
+        el.innerHTML = `🔒 ${p} <button type="button" onclick="removeIntocablePj(${idx})">✕</button>`;
+        pjBox.appendChild(el);
+      });
+    }
+
+    const animeBox = document.getElementById("intocablesAnimePills");
+    if (animeBox) {
+      animeBox.innerHTML = "";
+      (intocablesData.animes || []).forEach((a, idx) => {
+        const el = document.createElement("span");
+        el.className = "pill";
+        el.innerHTML = `🌸 ${a} <button type="button" onclick="removeIntocableAnime(${idx})">✕</button>`;
+        animeBox.appendChild(el);
+      });
+    }
+  }
+
+  function addIntocablePj() {
+    const inp = document.getElementById("newIntocablePjInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    intocablesData.personajes = intocablesData.personajes || [];
+    intocablesData.personajes.push(val);
+    inp.value = "";
+    sendCmd("saveIntocables", intocablesData);
+  }
+
+  function removeIntocablePj(idx) {
+    intocablesData.personajes.splice(idx, 1);
+    sendCmd("saveIntocables", intocablesData);
+  }
+
+  function addIntocableAnime() {
+    const inp = document.getElementById("newIntocableAnimeInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    intocablesData.animes = intocablesData.animes || [];
+    intocablesData.animes.push(val);
+    inp.value = "";
+    sendCmd("saveIntocables", intocablesData);
+  }
+
+  function removeIntocableAnime(idx) {
+    intocablesData.animes.splice(idx, 1);
+    sendCmd("saveIntocables", intocablesData);
+  }
+
+  function showTradeModal(proposal) {
+    currentPendingTrade = proposal;
+    const modal = document.getElementById("tradeModal");
+    if (!modal) return;
+    document.getElementById("mTradeFrom").textContent = `@${proposal.fromPushName || (proposal.fromSender || "").split("@")[0]}`;
+    document.getElementById("mTradeOffered").textContent = proposal.pjOffered;
+    document.getElementById("mTradeRequested").textContent = proposal.pjRequested;
+    document.getElementById("mTradeReason").textContent = proposal.reason || "Esperando tu decisión";
+    modal.style.display = "flex";
+
+    if (tradeTimerInterval) clearInterval(tradeTimerInterval);
+    const updateCountdown = () => {
+      const rem = Math.max(0, Math.ceil((proposal.expiresAt - Date.now()) / 1000));
+      document.getElementById("tradeTimerBadge").textContent = `${rem}s`;
+      if (rem <= 0) {
+        clearInterval(tradeTimerInterval);
+        hideTradeModal();
+      }
+    };
+    updateCountdown();
+    tradeTimerInterval = setInterval(updateCountdown, 1000);
+  }
+
+  function hideTradeModal() {
+    const modal = document.getElementById("tradeModal");
+    if (modal) modal.style.display = "none";
+    if (tradeTimerInterval) clearInterval(tradeTimerInterval);
+    currentPendingTrade = null;
+  }
+
+  function respondTradeModal(decision) {
+    sendCmd("decideTrade", { decision });
+    hideTradeModal();
+  }
+
+  function showWishlistToast(roll, rolledBy) {
+    const text = `🌟 ¡Salió ${roll.nombre} (${roll.fuente}) tirada por @${rolledBy}!`;
+    document.getElementById("statusText").textContent = text;
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification("Wishlist Alert", { body: text });
+    }
+  }
+
+  function openTab(id, btn) {
+    document.querySelectorAll(".tab-view").forEach((s) => s.classList.remove("active"));
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.getElementById(id).classList.add("active");
+    btn.classList.add("active");
+  }
+
+  connectWs();
+</script>
+</body>
+</html>

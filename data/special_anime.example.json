@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "description": "Catálogo de animes especiales. Solo reclama personajes femeninos.",
+  "animes": [
+    "Azur Lane",
+    "Blue Archive",
+    "Re:Zero",
+    "Sword Art Online"
+  ]
+}

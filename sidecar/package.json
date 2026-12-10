@@ -1,0 +1,21 @@
+{
+  "name": "evertale-wa-sidecar",
+  "version": "1.0.0",
+  "description": "Sidecar Baileys para WhatsApp Bot",
+  "main": "sidecar.js",
+  "scripts": {
+    "postinstall": "node scripts/patch-baileys.js",
+    "test": "node test/run_all_tests.js",
+    "start": "node sidecar.js",
+    "build": "pkg sidecar.js --target node18-win-x64 -o dist/sidecar.exe"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.0.0-rc14",
+    "pino": "^9.5.0",
+    "qrcode-terminal": "^0.12.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "pkg": "^5.8.1"
+  }
+}

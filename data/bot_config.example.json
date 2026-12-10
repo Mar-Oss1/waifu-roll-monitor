@@ -1,0 +1,60 @@
+{
+  "whatsapp": {
+    "group_name": "Mi Grupo Waifu",
+    "send_gap_ms": 1200,
+    "wimage_interval_sec": 3.5,
+    "wimage_jitter_sec": 0.4,
+    "bot_author_regex": "bot|roll|waifu",
+    "bot_content_regex": "nombre|personaje"
+  },
+  "filters": {
+    "min_valor": 0,
+    "generos": [],
+    "estados": [],
+    "fuentes": [],
+    "nombre_regex": ""
+  },
+  "cooldowns": {
+    "global_seconds": 0,
+    "per_character_seconds": 0
+  },
+  "automation": {
+    "enabled": true,
+    "dry_run": false,
+    "allow_roll_send": true,
+    "allow_claim": true,
+    "allow_claim_foreign": false,
+    "roll_command": "#rw",
+    "claim_command": "#c",
+    "wimage_command": "#wimage",
+    "roll_interval_sec": 900,
+    "claim_cooldown_minutes": 30,
+    "skip_roll_if_claim_cooldown": true,
+    "female_min_valor": 10000,
+    "female_compare": ">=",
+    "male_min_valor": 15000,
+    "male_compare": ">=",
+    "lend_min_valor": 15000,
+    "wait_reply_timeout_sec": 25,
+    "claim_delay_sec": 2,
+    "anime_wishlist_claim_delay_sec": 29,
+    "owner_name": "TuNombre",
+    "claim_success_regex": "se c[o0]?gi[o0ó] a|fue arrastrada a una cueva por|ha sido reclamad[oa] por",
+    "bot_error_regex": "error|no pudo|falló|fallo|intent|cooldown|espera|ya reclamado"
+  },
+  "trade": {
+    "enabled": true,
+    "margin_percent": 15,
+    "auto_accept_favorites": true,
+    "auto_reject_intocables": true,
+    "notify_private_me": true,
+    "notify_dashboard": true,
+    "consult_timeout_sec": 60
+  },
+  "stealth": {
+    "enabled": true,
+    "min_delay_sec": 1.6,
+    "max_delay_sec": 3.4
+  },
+  "user_aliases": {}
+}

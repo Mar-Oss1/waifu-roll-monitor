@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Roll Waifu Monitor — Node.js Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a; --panel: #1e293b; --border: #334155;
+      --text: #f8fafc; --muted: #94a3b8; --accent: #3b82f6;
+      --ok: #22c55e; --err: #ef4444; --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; }
+    header {
+      display: flex; align-items: center; gap: 10px; padding: 12px 18px;
+      background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .btn {
+      background: var(--accent); color: #fff; border: none; padding: 7px 14px;
+      border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.stop { background: var(--err); }
+    .btn.secondary { background: #475569; }
+    .badge {
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: #334155; color: var(--text);
+    }
+    .badge.ok { background: rgba(34,197,94,0.2); color: #4ade80; }
+    .badge.err { background: rgba(239,68,68,0.2); color: #f87171; }
+    nav {
+      display: flex; gap: 4px; padding: 0 18px; background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: transparent; color: var(--muted); border: none;
+      padding: 10px 16px; cursor: pointer; font-weight: 600;
+      border-bottom: 2px solid transparent;
+    }
+    .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+    main { padding: 16px 18px; }
+    .tab-view { display: none; }
+    .tab-view.active { display: block; }
+    table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 8px; overflow: hidden; }
+    th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; }
+    th { background: #0f172a; color: var(--muted); font-weight: 600; }
+    tr:hover { background: rgba(255,255,255,0.03); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+    .card h3 { margin-top: 0; font-size: 15px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .form-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 10px; }
+    input[type="text"], input[type="number"], select, textarea {
+      background: #0f172a; border: 1px solid var(--border); color: var(--text);
+      padding: 6px 10px; border-radius: 6px; width: 240px;
+    }
+    textarea { width: 100%; min-height: 360px; font-family: monospace; resize: vertical; }
+    .pill-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 340px; overflow-y: auto; padding: 4px; }
+    .pill {
+      background: #0f172a; border: 1px solid var(--border); padding: 4px 10px;
+      border-radius: 999px; display: flex; align-items: center; gap: 6px; font-size: 12px;
+    }
+    .pill button { background: none; border: none; color: var(--err); cursor: pointer; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+<header>
+  <button id="btnStart" class="btn" onclick="toggleMonitor(true)">Iniciar</button>
+  <button id="btnStop" class="btn stop" onclick="toggleMonitor(false)">Detener</button>
+  <button class="btn secondary" onclick="sendManual('#rw')">Enviar #rw</button>
+  <button class="btn secondary" onclick="sendManual('#ginfo')">Enviar #ginfo</button>
+  <span id="waBadge" class="badge err">WA Desconectado</span>
+  <span id="cdRollBadge" class="badge">Próx #rw: 0s</span>
+  <span id="cdClaimBadge" class="badge">Cooldown #c: 0s</span>
+  <span id="statusText" style="margin-left:auto; color:var(--muted);">Conectando al motor...</span>
+</header>
+
+<nav>
+  <button class="tab-btn active" onclick="openTab('tabMonitor', this)">🎲 Monitor de Rolls</button>
+  <button class="tab-btn" onclick="openTab('tabHarem', this)">👑 Revisor de Harem (wimage)</button>
+  <button class="tab-btn" onclick="openTab('tabConfig', this)">⚙️ Configuración Completa</button>
+  <button class="tab-btn" onclick="openTab('tabAnimes', this)">🌸 Animes Especiales y Reclamos</button>
+  <button class="tab-btn" onclick="openTab('tabLending', this)">🤝 Préstamos y Deudas</button>
+  <button class="tab-btn" onclick="openTab('tabTrade', this)">⚡ Trade Engine & Wishlist</button>
+</nav>
+
+<main>
+  <!-- TAB 1: MONITOR DE ROLLS -->
+  <section id="tabMonitor" class="tab-view active">
+    <table>
+      <thead>
+        <tr>
+          <th>Hora</th>
+          <th>Personaje</th>
+          <th>Género</th>
+          <th>Valor</th>
+          <th>Estado</th>
+          <th>Fuente (Anime)</th>
+          <th>Origen</th>
+          <th>Elegible</th>
+          <th>Motivo / Decisión de Node.js</th>
+        </tr>
+      </thead>
+      <tbody id="rollsBody"></tbody>
+    </table>
+  </section>
+
+  <!-- TAB 2: REVISOR DE HAREM -->
+  <section id="tabHarem" class="tab-view">
+    <div class="card" style="margin-bottom:14px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+      <strong id="haremStatus">Sin envío activo</strong>
+      <label style="margin-left:auto;">
+        <input type="checkbox" id="chkPauseAuto" checked />
+        Pausar automatización (#rw / #ginfo) durante el envío
+      </label>
+      <label>Delay extra (s): <input type="number" id="spinHaremDelay" value="2" min="0" max="60" style="width:70px;" /></label>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div style="display:flex; gap:8px; margin-bottom:10px; align-items:center;">
+          <button class="btn secondary" onclick="document.getElementById('txtHaremRaw').value=''">LIMPIAR</button>
+          <button class="btn" onclick="revisarHarem()">REVISAR</button>
+          <label style="margin-left:auto;">Afinidad mín: <input type="number" id="spinMinAf" value="0" min="0" style="width:90px;" /></label>
+        </div>
+        <textarea id="txtHaremRaw" placeholder="Pega aquí el texto del harem que manda el bot (líneas con »)..."></textarea>
+      </div>
+      <div class="card">
+        <div style="display:flex; gap:8px; margin-bottom:10px; align-items:center;">
+          <select id="selHaremCmd" style="background:#0f172a; color:#e2e8f0; border:1px solid #334155; border-radius:6px; padding:6px 10px; font-weight:600; cursor:pointer;">
+            <option value="#wimage">#wimage</option>
+            <option value="#winfo">#winfo</option>
+          </select>
+          <button class="btn" onclick="enviarHarem()">ENVIAR COMANDOS</button>
+          <button class="btn stop" onclick="detenerHarem()">DETENER ENVÍO</button>
+        </div>
+        <div style="max-height:365px; overflow-y:auto;">
+          <table>
+            <thead><tr><th>Enviar</th><th>Personaje</th><th>Afinidad</th></tr></thead>
+            <tbody id="haremBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: CONFIGURACIÓN COMPLETA -->
+  <section id="tabConfig" class="tab-view">
+    <div class="grid-2">
+      <div class="card">
+        <h3>Automatización Principal (automation)</h3>
+        <div class="form-row"><label>Automatización habilitada (enabled)</label><input type="checkbox" id="c_enabled" /></div>
+        <div class="form-row"><label>Modo simulación (dry_run)</label><input type="checkbox" id="c_dry_run" /></div>
+        <div class="form-row"><label>Enviar #rw automático (allow_roll_send)</label><input type="checkbox" id="c_allow_roll_send" /></div>
+        <div class="form-row"><label>Reclamar con #c automático (allow_claim)</label><input type="checkbox" id="c_allow_claim" /></div>
+        <div class="form-row"><label>Reclamar rolls ajenos (allow_claim_foreign)</label><input type="checkbox" id="c_allow_claim_foreign" /></div>
+        <div class="form-row"><label>Pausar #rw si #c está en cooldown</label><input type="checkbox" id="c_skip_roll_cd" /></div>
+        <div class="form-row"><label>Comando Roll</label><input type="text" id="c_roll_cmd" /></div>
+        <div class="form-row"><label>Comando Claim</label><input type="text" id="c_claim_cmd" /></div>
+        <div class="form-row"><label>Intervalo #rw (segundos)</label><input type="number" id="c_roll_int" /></div>
+        <div class="form-row"><label>Cooldown #c (minutos)</label><input type="number" id="c_claim_cd" /></div>
+        <div class="form-row"><label>Delay antes de enviar #c (segundos)</label><input type="number" step="0.5" id="c_claim_delay" /></div>
+        <div class="form-row"><label>Nombre de dueño (owner_name)</label><input type="text" id="c_owner" /></div>
+      </div>
+
+      <div class="card">
+        <h3>Umbrales de Valor, Filtros y WhatsApp</h3>
+        <div class="form-row">
+          <label>Mujer valor mín (Animes normales)</label>
+          <div>
+            <select id="c_f_cmp" style="width:65px;"><option>>=</option><option>></option><option>==</option></select>
+            <input type="number" id="c_f_min" style="width:165px;" />
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Hombre valor mín (Animes normales)</label>
+          <div>
+            <select id="c_m_cmp" style="width:65px;"><option>>=</option><option>></option><option>==</option></select>
+            <input type="number" id="c_m_min" style="width:165px;" />
+          </div>
+        </div>
+        <div class="form-row"><label>Filtro valor mínimo general</label><input type="number" id="c_flt_min" /></div>
+        <div class="form-row"><label>Filtro Regex de Nombre</label><input type="text" id="c_flt_regex" /></div>
+        <div class="form-row"><label>Cooldown global entre aceptados (s)</label><input type="number" id="c_cd_global" /></div>
+        <div class="form-row"><label>Cooldown por personaje (s)</label><input type="number" id="c_cd_char" /></div>
+        <div class="form-row"><label>Nombre del Grupo de WhatsApp</label><input type="text" id="c_group_name" /></div>
+        <div class="form-row"><label>Regex de éxito de claim</label><input type="text" id="c_claim_re" /></div>
+        <div class="form-row"><label>Regex de error del bot</label><input type="text" id="c_err_re" /></div>
+        <button class="btn" style="width:100%; margin-top:12px; padding:10px;" onclick="saveAllConfig()">💾 GUARDAR CONFIGURACIÓN EN CALIENTE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: ANIMES ESPECIALES Y REGISTRO DE RECLAMOS -->
+  <section id="tabAnimes" class="tab-view">
+    <div class="grid-2">
+      <div class="card">
+        <h3>🌸 Catálogo de Animes Especiales (Solo reclama Mujeres)</h3>
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <input type="text" id="newAnimeInput" placeholder="Nombre del anime a agregar..." style="flex:1;" />
+          <button class="btn" onclick="addSpecialAnime()">+ Agregar Anime</button>
+        </div>
+        <div id="specialAnimesList" class="pill-list"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin:0; border:none;">🔒 Personajes Ya Reclamados (Anti-Duplicados)</h3>
+          <button class="btn stop" onclick="clearClaimedRegistry()">Vaciar Todo</button>
+        </div>
+        <p style="color:var(--muted); font-size:12px; margin-top:0;">
+          Node.js bloquea cualquier reclamo repetido sobre estos personajes. Haz clic en ✕ si vendiste o liberaste alguno.
+        </p>
+        <div id="claimedCharsList" class="pill-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: PRÉSTAMOS Y DEUDAS -->
+  <section id="tabLending" class="tab-view">
+    <div style="display:flex; gap:16px; margin-bottom:16px; flex-wrap:wrap;">
+      <div class="card" style="flex:1; min-width:200px;">
+        <span style="color:var(--muted); font-size:12px;">Total Préstamos Otorgados</span>
+        <h2 id="lendTotalGiven" style="margin:6px 0 0; color:var(--accent);">0</h2>
+      </div>
+      <div class="card" style="flex:1; min-width:200px;">
+        <span style="color:var(--muted); font-size:12px;">Total Préstamos Devueltos</span>
+        <h2 id="lendTotalReturned" style="margin:6px 0 0; color:var(--ok);">0</h2>
+      </div>
+      <div class="card" style="flex:1; min-width:200px;">
+        <span style="color:var(--muted); font-size:12px;">Deudas Activas Pendientes</span>
+        <h2 id="lendTotalPending" style="margin:6px 0 0; color:var(--warn);">0</h2>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom:16px;">
+      <div class="card">
+        <h3>👥 Usuarios y Control de Deudas</h3>
+        <p style="color:var(--muted); font-size:12px; margin-top:0;">
+          Comando en WhatsApp: <code>.prestar</code> para activar con 28s anti-robo | <code>.devolver @usuario</code> para registrar pago.
+        </p>
+        <div style="max-height:360px; overflow-y:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Usuario</th>
+                <th>Número</th>
+                <th>Prestados</th>
+                <th>Devueltos</th>
+                <th>Deuda</th>
+                <th>Acción</th>
+              </tr>
+            </thead>
+            <tbody id="lendUsersBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--muted);">Sin préstamos aún</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📜 Historial Reciente de Reclamos Prestados</h3>
+        <p style="color:var(--muted); font-size:12px; margin-top:0;">
+          Registro de waifus y personajes asegurados para otros jugadores (mínimo 15k o animes especiales).
+        </p>
+        <div style="max-height:360px; overflow-y:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Hora</th>
+                <th>Para</th>
+                <th>Personaje</th>
+                <th>Valor</th>
+                <th>Anime</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="lendHistoryBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--muted);">Sin historial de préstamos</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 6: TRADE ENGINE & WISHLIST -->
+  <section id="tabTrade" class="tab-view">
+    <div class="grid-2" style="margin-bottom:16px;">
+      <!-- TARJETA 1: CONFIGURACIÓN DEL MOTOR DE TRADE -->
+      <div class="card">
+        <h3>⚡ Reglas del Trade Engine Autónomo</h3>
+        <p style="color:var(--muted); font-size:12px; margin-top:0;">
+          Gestiona cómo evalúa el bot las ofertas entrantes de trade de otros jugadores.
+        </p>
+
+        <div class="form-row">
+          <label>Activar Trade Engine Autónomo</label>
+          <input type="checkbox" id="t_enabled" checked />
+        </div>
+        <div class="form-row">
+          <label>Margen de Tolerancia de Valor (± %)</label>
+          <input type="number" id="t_margin" value="15" min="0" max="100" style="width:90px;" />
+        </div>
+        <div class="form-row">
+          <label>Auto-Aceptar si me dan Waifu Favorita por Genérico</label>
+          <input type="checkbox" id="t_auto_fav" checked />
+        </div>
+        <div class="form-row">
+          <label>Auto-Rechazar si me piden Personajes o Animes Intocables</label>
+          <input type="checkbox" id="t_auto_rej" checked />
+        </div>
+        <div class="form-row">
+          <label>Avisar a mi chat privado 'Me (You)' en WhatsApp</label>
+          <input type="checkbox" id="t_notify_me" checked />
+        </div>
+        <div class="form-row">
+          <label>Tiempo de Espera para Consultar al Dueño (segundos)</label>
+          <input type="number" id="t_timeout" value="60" min="15" max="300" style="width:90px;" />
+        </div>
+
+        <div style="margin-top:14px; display:flex; justify-content:flex-end;">
+          <button class="btn" onclick="saveTradeConfig()">Guardar Configuración de Trade</button>
+        </div>
+      </div>
+
+      <!-- TARJETA 2: WISHLIST PERSONAL -->
+      <div class="card">
+        <h3>🌟 Wishlist Personal (Alertas a tu Privado)</h3>
+        <p style="color:var(--muted); font-size:12px; margin-top:0;">
+          Cuando cualquier usuario tire un roll con estos personajes en el grupo, el bot te enviará una alerta inmediata a tu chat personal de WhatsApp y al navegador.
+        </p>
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <input type="text" id="newWishInput" placeholder="Nombre del personaje (ej. Rem, Asuna)..." style="flex:1;" />
+          <button class="btn" onclick="addWishlistChar()">+ Agregar a Wishlist</button>
+        </div>
+        <div id="wishlistPills" class="pill-list" style="max-height:160px;"></div>
+
+        <h4 style="margin-top:16px; margin-bottom:6px;">🎬 Anime Wishlist (Animes Deseados)</h4>
+        <p style="color:var(--muted); font-size:12px; margin-top:0;">
+          Al salir rolls o fichas de estos animes, el bot alertará al grupo con menciones y te avisará por privado con personaje, dueño y poder.
+        </p>
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <input type="text" id="newAnimeWishInput" placeholder="Nombre del anime (ej. Sword Art Online)..." style="flex:1;" />
+          <button class="btn" onclick="addAnimeWishlistEntry()">+ Agregar Anime</button>
+        </div>
+        <div id="animeWishlistPills" class="pill-list" style="max-height:160px;"></div>
+      </div>
+    </div>
+
+    <!-- TARJETA 3: LISTA DE INTOCABLES Y PROTEGIDOS -->
+    <div class="grid-2">
+      <div class="card">
+        <h3>🔒 Personajes Intocables (Bloqueo Total)</h3>
+        <p style="color:var(--muted); font-size:12px; margin-top:0;">
+          Personajes protegidos que NUNCA saldrán en ningún trade. El bot auto-rechazará cualquier oferta que intente pedirlos.
+        </p>
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <input type="text" id="newIntocablePjInput" placeholder="Nombre del personaje intocable..." style="flex:1;" />
+          <button class="btn" onclick="addIntocablePj()">+ Proteger Personaje</button>
+        </div>
+        <div id="intocablesPjPills" class="pill-list" style="max-height:220px;"></div>
+      </div>
+
+      <div class="card">
+        <h3>🌸 Animes Intocables Adicionales</h3>
+        <p style="color:var(--muted); font-size:12px; margin-top:0;">
+          Animes adicionales cuyas waifus/personajes jamás serán entregados en un trade (además de los de tu catálogo especial).
+        </p>
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+          <input type="text" id="newIntocableAnimeInput" placeholder="Nombre del anime intocable..." style="flex:1;" />
+          <button class="btn" onclick="addIntocableAnime()">+ Proteger Anime</button>
+        </div>
+        <div id="intocablesAnimePills" class="pill-list" style="max-height:220px;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MODAL FLOTANTE DE TRADE EN TIEMPO REAL -->
+  <div id="tradeModal" style="display:none; position:fixed; z-index:9999; top:24px; right:24px; width:380px; background:#1e293b; border:2px solid var(--accent); border-radius:12px; box-shadow:0 12px 30px rgba(0,0,0,0.7); padding:16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <strong style="color:var(--accent); font-size:15px;">⚖️ Propuesta de Trade Recibida</strong>
+      <span id="tradeTimerBadge" class="badge warn">60s</span>
+    </div>
+    <p style="margin:4px 0; font-size:13px;"><strong>De:</strong> <span id="mTradeFrom">@Usuario</span></p>
+    <div style="background:#0f172a; padding:10px; border-radius:8px; margin:10px 0; border:1px solid var(--border);">
+      <div style="color:#4ade80; font-size:13px; margin-bottom:6px;">🎁 <strong>Te ofrecen:</strong> <span id="mTradeOffered">-</span></div>
+      <div style="color:#f87171; font-size:13px;">🏷️ <strong>Te piden:</strong> <span id="mTradeRequested">-</span></div>
+    </div>
+    <p id="mTradeReason" style="font-size:12px; color:var(--muted); margin:6px 0 14px; font-style:italic;">Evaluando...</p>
+    <div style="display:flex; gap:10px;">
+      <button class="btn" style="flex:1; background:var(--ok);" onclick="respondTradeModal('accept')">✅ Aceptar Trade</button>
+      <button class="btn stop" style="flex:1;" onclick="respondTradeModal('reject')">❌ Rechazar</button>
+    </div>
+  </div>
+</main>
+
+<script>
+  let ws;
+  let currentConfig = {};
+  let specialAnimes = [];
+  let wishlistChars = [];
+  let animeWishlist = [];
+  let intocablesData = { animes: [], personajes: [] };
+  let currentPendingTrade = null;
+  let tradeTimerInterval = null;
+  let claimedCharacters = [];
+  let parsedHaremChars = [];
+
+  function connectWs() {
+    ws = new WebSocket(`ws://${location.host}`);
+    ws.onopen = () => sendCmd("getInitState");
+    ws.onclose = () => {
+      document.getElementById("statusText").textContent = "Desconectado del servidor. Reintentando...";
+      setTimeout(connectWs, 2000);
+    };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      handleServerMsg(msg);
+    };
+  }
+
+  function sendCmd(cmd, extra = {}) {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ id: Date.now(), cmd, ...extra }));
+    }
+  }
+
+  function handleServerMsg(msg) {
+    if (msg.config && msg.rolls) {
+      currentConfig = msg.config;
+      specialAnimes = msg.specialAnimes || [];
+      claimedCharacters = msg.claimedCharacters || [];
+      wishlistChars = msg.wishlist || [];
+      animeWishlist = msg.animeWishlist || [];
+      intocablesData = msg.intocables || { animes: [], personajes: [] };
+      populateConfigForm(currentConfig);
+      populateTradeForm(currentConfig.trade);
+      renderSpecialAnimes();
+      renderClaimedChars();
+      renderWishlistPills();
+      renderAnimeWishlistPills();
+      renderIntocablesPills();
+      if (msg.lending) renderLendingUI(msg.lending);
+      if (msg.pendingTrade) showTradeModal(msg.pendingTrade);
+      const tbody = document.getElementById("rollsBody");
+      tbody.innerHTML = "";
+      (msg.rolls || []).forEach((r) => appendRollRow(r, false));
+      if (msg.status) updateHeaderStatus(msg.status);
+      return;
+    }
+
+    if (msg.type === "bot_status") updateHeaderStatus(msg);
+    if (msg.type === "roll_processed") appendRollRow(msg.roll, true);
+    if (msg.type === "lending_updated" || msg.lending) {
+      renderLendingUI(msg.lending);
+    }
+    if (msg.type === "wishlist_updated") {
+      wishlistChars = msg.wishlist || [];
+      renderWishlistPills();
+    }
+    if (msg.type === "anime_wishlist_updated") {
+      animeWishlist = msg.animes || [];
+      renderAnimeWishlistPills();
+    }
+    if (msg.type === "intocables_updated") {
+      intocablesData = msg.intocables || { animes: [], personajes: [] };
+      renderIntocablesPills();
+    }
+    if (msg.type === "trade_proposal_pending") {
+      showTradeModal(msg.proposal);
+    }
+    if (msg.type === "trade_resolved") {
+      hideTradeModal();
+    }
+    if (msg.type === "wishlist_alert") {
+      showWishlistToast(msg.roll, msg.rolledBy);
+    }
+    if (msg.type === "anime_wishlist_alert") {
+      showAnimeWishlistToast(msg.roll, msg.anime);
+    }
+    if (msg.type === "catalog_updated") {
+      specialAnimes = msg.specialAnimes || [];
+      renderSpecialAnimes();
+    }
+    if (msg.type === "claimed_updated") {
+      claimedCharacters = msg.claimedCharacters || [];
+      renderClaimedChars();
+    }
+    if (msg.type === "event_logged" && msg.claimedChar) {
+      if (!claimedCharacters.includes(msg.claimedChar)) {
+        claimedCharacters.push(msg.claimedChar);
+        renderClaimedChars();
+      }
+    }
+    if (msg.chars) {
+      parsedHaremChars = msg.chars;
+      renderHaremTable();
+    }
+    if (msg.type === "harem_progress") {
+      document.getElementById("haremStatus").textContent =
+        msg.remaining === 0
+          ? `✅ Revisión completa: ${msg.sentCount} enviados`
+          : `Enviados: ${msg.sentCount} | En cola: ${msg.remaining} (${msg.cmd})`;
+    }
+    if (msg.type === "harem_cleared") {
+      document.getElementById("haremStatus").textContent = "🛑 Cola vaciada, envío cancelado";
+    }
+  }
+
+  function updateHeaderStatus(st) {
+    const waBadge = document.getElementById("waBadge");
+    waBadge.textContent = st.connected ? `WA Conectado (${(st.myJid || "").split("@")[0]})` : "WA Desconectado";
+    waBadge.className = "badge " + (st.connected ? "ok" : "err");
+
+    document.getElementById("btnStart").disabled = st.monitorActive;
+    document.getElementById("btnStop").disabled = !st.monitorActive;
+
+    const rSec = st.nextRollSec || 0;
+    document.getElementById("cdRollBadge").textContent =
+      `Próx #rw: ${Math.floor(rSec / 60)}m ${rSec % 60}s`;
+
+    const cSec = st.claimCooldownSec || 0;
+    document.getElementById("cdClaimBadge").textContent =
+      `Cooldown #c: ${Math.floor(cSec / 60)}m ${cSec % 60}s`;
+
+    if (st.statusText) {
+      document.getElementById("statusText").textContent = st.statusText;
+    }
+  }
+
+  function appendRollRow(r, prepend = true) {
+    const tbody = document.getElementById("rollsBody");
+    const tr = document.createElement("tr");
+    const timeStr = (r.detectedAt || "").replace("T", " ").slice(0, 19);
+    tr.innerHTML = `
+      <td>${timeStr}</td>
+      <td><strong>${r.nombre}</strong></td>
+      <td>${r.genero}</td>
+      <td>${r.valor}</td>
+      <td>${r.estado}</td>
+      <td>${r.fuente}</td>
+      <td><span class="badge">${r.isOwn ? "PROPIO" : "AJENO"}</span></td>
+      <td><span class="badge ${r.accepted ? "ok" : "err"}">${r.accepted ? "Sí" : "No"}</span></td>
+      <td>${r.reasons || ""}</td>
+    `;
+    if (prepend && tbody.firstChild) tbody.insertBefore(tr, tbody.firstChild);
+    else tbody.appendChild(tr);
+    while (tbody.children.length > 250) tbody.removeChild(tbody.lastChild);
+  }
+
+  function populateConfigForm(cfg) {
+    const a = cfg.automation || {};
+    const f = cfg.filters || {};
+    const c = cfg.cooldowns || {};
+    const w = cfg.whatsapp || {};
+
+    document.getElementById("c_enabled").checked = !!a.enabled;
+    document.getElementById("c_dry_run").checked = !!a.dry_run;
+    document.getElementById("c_allow_roll_send").checked = !!a.allow_roll_send;
+    document.getElementById("c_allow_claim").checked = !!a.allow_claim;
+    document.getElementById("c_allow_claim_foreign").checked = !!a.allow_claim_foreign;
+    document.getElementById("c_skip_roll_cd").checked = !!a.skip_roll_if_claim_cooldown;
+    document.getElementById("c_roll_cmd").value = a.roll_command || "#rw";
+    document.getElementById("c_claim_cmd").value = a.claim_command || "#c";
+    document.getElementById("c_roll_int").value = a.roll_interval_sec ?? 900;
+    document.getElementById("c_claim_cd").value = a.claim_cooldown_minutes ?? 30;
+    document.getElementById("c_claim_delay").value = a.claim_delay_sec ?? 2.0;
+    document.getElementById("c_owner").value = a.owner_name || "";
+
+    document.getElementById("c_f_cmp").value = a.female_compare || ">=";
+    document.getElementById("c_f_min").value = a.female_min_valor ?? 10000;
+    document.getElementById("c_m_cmp").value = a.male_compare || ">=";
+    document.getElementById("c_m_min").value = a.male_min_valor ?? 15000;
+
+    document.getElementById("c_flt_min").value = f.min_valor ?? 0;
+    document.getElementById("c_flt_regex").value = f.nombre_regex || "";
+    document.getElementById("c_cd_global").value = c.global_seconds ?? 0;
+    document.getElementById("c_cd_char").value = c.per_character_seconds ?? 0;
+    document.getElementById("c_group_name").value = w.group_name || "Sword Art";
+    document.getElementById("c_claim_re").value = a.claim_success_regex || "";
+    document.getElementById("c_err_re").value = a.bot_error_regex || "";
+  }
+
+  function saveAllConfig() {
+    const newCfg = {
+      whatsapp: {
+        ...currentConfig.whatsapp,
+        group_name: document.getElementById("c_group_name").value.trim(),
+      },
+      filters: {
+        ...currentConfig.filters,
+        min_valor: Number(document.getElementById("c_flt_min").value),
+        nombre_regex: document.getElementById("c_flt_regex").value.trim(),
+      },
+      cooldowns: {
+        global_seconds: Number(document.getElementById("c_cd_global").value),
+        per_character_seconds: Number(document.getElementById("c_cd_char").value),
+      },
+      automation: {
+        ...currentConfig.automation,
+        enabled: document.getElementById("c_enabled").checked,
+        dry_run: document.getElementById("c_dry_run").checked,
+        allow_roll_send: document.getElementById("c_allow_roll_send").checked,
+        allow_claim: document.getElementById("c_allow_claim").checked,
+        allow_claim_foreign: document.getElementById("c_allow_claim_foreign").checked,
+        skip_roll_if_claim_cooldown: document.getElementById("c_skip_roll_cd").checked,
+        roll_command: document.getElementById("c_roll_cmd").value.trim(),
+        claim_command: document.getElementById("c_claim_cmd").value.trim(),
+        roll_interval_sec: Number(document.getElementById("c_roll_int").value),
+        claim_cooldown_minutes: Number(document.getElementById("c_claim_cd").value),
+        claim_delay_sec: Number(document.getElementById("c_claim_delay").value),
+        owner_name: document.getElementById("c_owner").value.trim(),
+        female_compare: document.getElementById("c_f_cmp").value,
+        female_min_valor: Number(document.getElementById("c_f_min").value),
+        male_compare: document.getElementById("c_m_cmp").value,
+        male_min_valor: Number(document.getElementById("c_m_min").value),
+        claim_success_regex: document.getElementById("c_claim_re").value.trim(),
+        bot_error_regex: document.getElementById("c_err_re").value.trim(),
+      },
+    };
+    sendCmd("saveConfig", { config: newCfg });
+    document.getElementById("statusText").textContent = "✅ Configuración guardada en caliente";
+  }
+
+  function renderSpecialAnimes() {
+    const box = document.getElementById("specialAnimesList");
+    box.innerHTML = "";
+    specialAnimes.forEach((anime, idx) => {
+      const el = document.createElement("span");
+      el.className = "pill";
+      el.innerHTML = `${anime} <button onclick="removeSpecialAnime(${idx})">✕</button>`;
+      box.appendChild(el);
+    });
+  }
+
+  function addSpecialAnime() {
+    const inp = document.getElementById("newAnimeInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    specialAnimes.push(val);
+    inp.value = "";
+    sendCmd("saveSpecialAnimes", { animes: specialAnimes });
+  }
+
+  function removeSpecialAnime(idx) {
+    specialAnimes.splice(idx, 1);
+    sendCmd("saveSpecialAnimes", { animes: specialAnimes });
+  }
+
+  function renderClaimedChars() {
+    const box = document.getElementById("claimedCharsList");
+    box.innerHTML = "";
+    claimedCharacters.forEach((name) => {
+      const el = document.createElement("span");
+      el.className = "pill";
+      el.innerHTML = `${name} <button onclick="sendCmd('unclaimChar', { name: '${name.replace(/'/g, "\\'")}' })">✕</button>`;
+      box.appendChild(el);
+    });
+  }
+
+  function clearClaimedRegistry() {
+    if (confirm("¿Seguro que deseas vaciar el registro de personajes ya reclamados?")) {
+      sendCmd("clearClaimed");
+    }
+  }
+
+  function revisarHarem() {
+    const text = document.getElementById("txtHaremRaw").value;
+    const minAfinidad = Number(document.getElementById("spinMinAf").value || 0);
+    sendCmd("parseHarem", { text, minAfinidad });
+  }
+
+  function renderHaremTable() {
+    const tbody = document.getElementById("haremBody");
+    tbody.innerHTML = "";
+    parsedHaremChars.forEach((ch, i) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><input type="checkbox" class="harem-chk" data-name="${ch.nombre}" checked /></td>
+        <td>${ch.nombre}</td>
+        <td>${ch.afinidad}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+    document.getElementById("haremStatus").textContent = `Parseados: ${parsedHaremChars.length} personajes`;
+  }
+
+  function enviarHarem() {
+    const checks = document.querySelectorAll(".harem-chk:checked");
+    const names = Array.from(checks).map((c) => c.getAttribute("data-name"));
+    if (names.length === 0) {
+      document.getElementById("haremStatus").textContent = "⚠️ No hay personajes marcados";
+      return;
+    }
+    const cmdPrefix = document.getElementById("selHaremCmd") ? document.getElementById("selHaremCmd").value : "#wimage";
+    sendCmd("enqueueHarem", {
+      names,
+      commandPrefix: cmdPrefix,
+      delaySec: Number(document.getElementById("spinHaremDelay").value || 2),
+      pauseAuto: document.getElementById("chkPauseAuto").checked,
+    });
+  }
+
+  function detenerHarem() { sendCmd("clearHaremQueue"); }
+  function toggleMonitor(active) { sendCmd("toggleMonitor", { active }); }
+  function sendManual(text) { sendCmd("manualCommand", { text }); }
+
+  function renderLendingUI(data) {
+    if (!data) return;
+    const stats = data.stats || {};
+    const totalGiven = stats.totalPrestamos || 0;
+    const totalRet = stats.totalDevueltos || 0;
+    const totalPend = Math.max(0, totalGiven - totalRet);
+
+    const elGiven = document.getElementById("lendTotalGiven");
+    const elRet = document.getElementById("lendTotalReturned");
+    const elPend = document.getElementById("lendTotalPending");
+    if (elGiven) elGiven.textContent = totalGiven;
+    if (elRet) elRet.textContent = totalRet;
+    if (elPend) elPend.textContent = totalPend;
+
+    const usersBody = document.getElementById("lendUsersBody");
+    if (usersBody) {
+      const usersList = Object.values(data.users || {});
+      if (usersList.length === 0) {
+        usersBody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);">Sin préstamos registrados</td></tr>';
+      } else {
+        usersBody.innerHTML = "";
+        usersList.sort((a, b) => (b.deudaActual || 0) - (a.deudaActual || 0));
+        usersList.forEach((u) => {
+          const tr = document.createElement("tr");
+          const hasDebt = (u.deudaActual || 0) > 0;
+          tr.innerHTML = `
+            <td><strong>${u.name || u.number}</strong></td>
+            <td>${u.number}</td>
+            <td>${u.prestamosHechos || 0}</td>
+            <td>${u.prestamosDevueltos || 0}</td>
+            <td><span class="badge ${hasDebt ? "err" : "ok"}">${u.deudaActual || 0}</span></td>
+            <td>
+              <button class="btn secondary" style="padding:4px 8px; font-size:11px;" onclick="returnClaimManual('${u.jid || u.number}')">
+                +1 Devolución
+              </button>
+            </td>
+          `;
+          usersBody.appendChild(tr);
+        });
+      }
+    }
+
+    const histBody = document.getElementById("lendHistoryBody");
+    if (histBody) {
+      const historyList = data.history || [];
+      if (historyList.length === 0) {
+        histBody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--muted);">Sin historial de préstamos</td></tr>';
+      } else {
+        histBody.innerHTML = "";
+        historyList.forEach((h) => {
+          const tr = document.createElement("tr");
+          const timeStr = (h.timestamp || "").replace("T", " ").slice(0, 16);
+          tr.innerHTML = `
+            <td>${timeStr}</td>
+            <td><strong>${h.userName || h.userNumber}</strong></td>
+            <td>${h.character} ${h.isSpecial ? "🌸" : ""}</td>
+            <td>${h.valor}</td>
+            <td>${h.fuente}</td>
+            <td><span class="badge ${h.returned ? "ok" : "err"}">${h.returned ? "Devuelto" : "Pendiente"}</span></td>
+          `;
+          histBody.appendChild(tr);
+        });
+      }
+    }
+  }
+
+  function returnClaimManual(userKey) {
+    if (confirm(`¿Registrar +1 devolución de claim para ${userKey}?`)) {
+      sendCmd("returnLend", { userJid: userKey, count: 1 });
+    }
+  }
+
+  function populateTradeForm(t = {}) {
+    document.getElementById("t_enabled").checked = t.enabled !== false;
+    document.getElementById("t_margin").value = t.margin_percent ?? 15;
+    document.getElementById("t_auto_fav").checked = t.auto_accept_favorites !== false;
+    document.getElementById("t_auto_rej").checked = t.auto_reject_intocables !== false;
+    document.getElementById("t_notify_me").checked = t.notify_private_me !== false;
+    document.getElementById("t_timeout").value = t.consult_timeout_sec ?? 60;
+  }
+
+  function saveTradeConfig() {
+    const tradeCfg = {
+      ...((currentConfig && currentConfig.trade) || {}),
+      enabled: document.getElementById("t_enabled").checked,
+      margin_percent: Number(document.getElementById("t_margin").value || 15),
+      auto_accept_favorites: document.getElementById("t_auto_fav").checked,
+      auto_reject_intocables: document.getElementById("t_auto_rej").checked,
+      notify_private_me: document.getElementById("t_notify_me").checked,
+      consult_timeout_sec: Number(document.getElementById("t_timeout").value || 60),
+    };
+    sendCmd("saveConfig", { config: { trade: tradeCfg } });
+    document.getElementById("statusText").textContent = "✅ Configuración de Trade guardada";
+  }
+
+  function renderWishlistPills() {
+    const box = document.getElementById("wishlistPills");
+    if (!box) return;
+    box.innerHTML = "";
+    wishlistChars.forEach((ch, idx) => {
+      const el = document.createElement("span");
+      el.className = "pill";
+      el.innerHTML = `🌟 ${ch} <button onclick="removeWishlistChar(${idx})">✕</button>`;
+      box.appendChild(el);
+    });
+  }
+
+  function addWishlistChar() {
+    const inp = document.getElementById("newWishInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    wishlistChars.push(val);
+    inp.value = "";
+    sendCmd("saveWishlist", { characters: wishlistChars });
+  }
+
+  function removeWishlistChar(idx) {
+    wishlistChars.splice(idx, 1);
+    sendCmd("saveWishlist", { characters: wishlistChars });
+  }
+
+  function renderAnimeWishlistPills() {
+    const box = document.getElementById("animeWishlistPills");
+    if (!box) return;
+    box.innerHTML = "";
+    animeWishlist.forEach((an, idx) => {
+      const el = document.createElement("span");
+      el.className = "pill";
+      el.innerHTML = `🎬 ${an} <button onclick="removeAnimeWishlistEntry(${idx})">✕</button>`;
+      box.appendChild(el);
+    });
+  }
+
+  function addAnimeWishlistEntry() {
+    const inp = document.getElementById("newAnimeWishInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    animeWishlist.push(val);
+    inp.value = "";
+    sendCmd("saveAnimeWishlist", { animes: animeWishlist });
+  }
+
+  function removeAnimeWishlistEntry(idx) {
+    animeWishlist.splice(idx, 1);
+    sendCmd("saveAnimeWishlist", { animes: animeWishlist });
+  }
+
+  function showAnimeWishlistToast(roll, anime) {
+    const text = `🎬 ¡Salió ${roll?.nombre || "personaje"} (${anime || roll?.fuente})!`;
+    document.getElementById("statusText").textContent = text;
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification("Anime Wishlist Alert", { body: text });
+    }
+  }
+
+  function renderIntocablesPills() {
+    const pjBox = document.getElementById("intocablesPjPills");
+    if (pjBox) {
+      pjBox.innerHTML = "";
+      (intocablesData.personajes || []).forEach((p, idx) => {
+        const el = document.createElement("span");
+        el.className = "pill";
+        el.innerHTML = `🔒 ${p} <button onclick="removeIntocablePj(${idx})">✕</button>`;
+        pjBox.appendChild(el);
+      });
+    }
+
+    const animeBox = document.getElementById("intocablesAnimePills");
+    if (animeBox) {
+      animeBox.innerHTML = "";
+      (intocablesData.animes || []).forEach((a, idx) => {
+        const el = document.createElement("span");
+        el.className = "pill";
+        el.innerHTML = `🌸 ${a} <button onclick="removeIntocableAnime(${idx})">✕</button>`;
+        animeBox.appendChild(el);
+      });
+    }
+  }
+
+  function addIntocablePj() {
+    const inp = document.getElementById("newIntocablePjInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    intocablesData.personajes = intocablesData.personajes || [];
+    intocablesData.personajes.push(val);
+    inp.value = "";
+    sendCmd("saveIntocables", intocablesData);
+  }
+
+  function removeIntocablePj(idx) {
+    intocablesData.personajes.splice(idx, 1);
+    sendCmd("saveIntocables", intocablesData);
+  }
+
+  function addIntocableAnime() {
+    const inp = document.getElementById("newIntocableAnimeInput");
+    const val = inp.value.trim();
+    if (!val) return;
+    intocablesData.animes = intocablesData.animes || [];
+    intocablesData.animes.push(val);
+    inp.value = "";
+    sendCmd("saveIntocables", intocablesData);
+  }
+
+  function removeIntocableAnime(idx) {
+    intocablesData.animes.splice(idx, 1);
+    sendCmd("saveIntocables", intocablesData);
+  }
+
+  function showTradeModal(proposal) {
+    currentPendingTrade = proposal;
+    const modal = document.getElementById("tradeModal");
+    if (!modal) return;
+    document.getElementById("mTradeFrom").textContent = `@${proposal.fromPushName || (proposal.fromSender || "").split("@")[0]}`;
+    document.getElementById("mTradeOffered").textContent = proposal.pjOffered;
+    document.getElementById("mTradeRequested").textContent = proposal.pjRequested;
+    document.getElementById("mTradeReason").textContent = proposal.reason || "Esperando tu decisión";
+    modal.style.display = "block";
+
+    if (tradeTimerInterval) clearInterval(tradeTimerInterval);
+    const updateCountdown = () => {
+      const rem = Math.max(0, Math.ceil((proposal.expiresAt - Date.now()) / 1000));
+      document.getElementById("tradeTimerBadge").textContent = `${rem}s`;
+      if (rem <= 0) {
+        clearInterval(tradeTimerInterval);
+        hideTradeModal();
+      }
+    };
+    updateCountdown();
+    tradeTimerInterval = setInterval(updateCountdown, 1000);
+  }
+
+  function hideTradeModal() {
+    const modal = document.getElementById("tradeModal");
+    if (modal) modal.style.display = "none";
+    if (tradeTimerInterval) clearInterval(tradeTimerInterval);
+    currentPendingTrade = null;
+  }
+
+  function respondTradeModal(decision) {
+    sendCmd("decideTrade", { decision });
+    hideTradeModal();
+  }
+
+  function showWishlistToast(roll, rolledBy) {
+    const text = `🌟 ¡Salió ${roll.nombre} (${roll.fuente}) tirada por @${rolledBy}!`;
+    document.getElementById("statusText").textContent = text;
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification("Wishlist Alert", { body: text });
+    }
+  }
+
+  function openTab(id, btn) {
+    document.querySelectorAll(".tab-view").forEach((s) => s.classList.remove("active"));
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+    document.getElementById(id).classList.add("active");
+    btn.classList.add("active");
+  }
+
+  connectWs();
+</script>
+</body>
+</html>

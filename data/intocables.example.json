@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Lista de animes y personajes intocables que bajo ningún motivo saldrán en trades.",
+  "animes": [
+    "Sword Art Online",
+    "Re:Zero"
+  ],
+  "personajes": [
+    "Rem",
+    "Asuna Yuuki"
+  ]
+}

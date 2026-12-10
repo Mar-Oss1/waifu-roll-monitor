@@ -1,0 +1,26 @@
+# Dependencias
+node_modules/
+sidecar/node_modules/
+
+# Sesiones y credenciales de WhatsApp (Baileys)
+sidecar/auth/
+
+# Caché de imágenes de rolls
+sidecar/roll_images/
+
+# Compilados y binarios
+dist/
+sidecar/dist/
+*.exe
+
+# Variables de entorno y logs
+.env
+*.log
+
+# Datos reales y archivos temporales de pruebas (mantener plantillas .example.json)
+data/*.json
+!data/*.example.json
+sidecar/test/temp_*.json
+
+# Configuración de IDE
+.idea/

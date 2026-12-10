@@ -1,0 +1,19 @@
+{
+  "updatedAt": "2026-01-01T00:00:00.000Z",
+  "lastClaimAt": 0,
+  "nextRollAt": 0,
+  "lastGlobalAcceptedAt": 0,
+  "lastAcceptedPerChar": {},
+  "claimedCharacters": [],
+  "claimedMessageIds": [],
+  "rolls": [],
+  "events": [],
+  "lending": {
+    "history": [],
+    "users": {},
+    "stats": {
+      "totalPrestamos": 0,
+      "totalDevueltos": 0
+    }
+  }
+}
