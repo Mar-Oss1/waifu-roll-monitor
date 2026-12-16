@@ -56,6 +56,8 @@ function createBotCommands({
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
     setLastWinfoSentAt = () => {},
     resolveCanonicalUser = (jid, fb) => fb || String(jid || "").split("@")[0],
+    setPendingLending = () => {},
+    setPending = () => {},
 } = {}) {
     async function handleBotCommand(cmdText, replyFn, isPrivate = false, quoted = null, m = null, context = {}) {
         const raw = (cmdText || "").trim();
@@ -1023,15 +1025,15 @@ function createBotCommands({
                 return true;
             }
 
-            // 6. Mensaje automático de activación inmediata
+            // 6. Mensaje automático de activación inmediata + envío directo de #c
             const specialBadge = isSpecial ? "\n🌸 *[Anime Especial - Sin límite de valor]*" : "";
             const actText =
-                `🤖 ⏱️ *¡PRÉSTAMO DE CLAIM ACTIVADO!*\n\n` +
+                `🤖 ⚡ *¡PRÉSTAMO DE CLAIM ACTIVADO!*\n\n` +
                 `👤 *Para:* @${senderNum}\n` +
                 `🎯 *Personaje:* *${targetRoll.nombre}*\n` +
                 `❖ *Anime:* ${targetRoll.fuente}${specialBadge}\n` +
                 `✰ *Valor:* ${targetRoll.valor} | ⚥ *Género:* ${targetRoll.genero}\n\n` +
-                `⏳ Esperando 28 segundos por cooldown anti-robo para intentar el reclamo (#c)...`;
+                `🚀 Enviando #c inmediato (si aún tiene protección, se reintentará automáticamente)...`;
 
             // Bloqueo inmediato síncrono para prevenir condiciones de carrera (rapid succession < 500ms)
             if (activeAnimeWishlistClaims.has(targetRoll.nombreNorm)) {
@@ -1042,7 +1044,7 @@ function createBotCommands({
             }
             claimRegistry.acquireLockAndMark(targetRoll.messageId, targetRoll.nombreNorm);
 
-            setActiveLending({
+            const lendingObj = {
                 requester: {
                     jid: sender,
                     name: reqCanon || pushName,
@@ -1052,20 +1054,20 @@ function createBotCommands({
                 msg: targetMsg || m,
                 isSpecial,
                 startedAt: Date.now(),
-            });
+            };
+            setActiveLending(lendingObj);
 
             const evt = claimRegistry.logEvent(
                 "lend_activated",
-                `Préstamo activado para @${senderNum} por ${targetRoll.nombre} (${targetRoll.valor} pts). Esperando 28s anti-robo.`
+                `Préstamo activado para @${senderNum} por ${targetRoll.nombre} (${targetRoll.valor} pts). Enviando #c inmediato.`
             );
             broadcast({type: "event_logged", event: evt});
-            broadcastStateSummary(`Préstamo en espera (28s): ${targetRoll.nombre}`);
+            broadcastStateSummary(`Préstamo inmediato: ${targetRoll.nombre}`);
 
             await replyFn(actText, [sender]);
 
-            activeLendingTimer = setTimeout(async () => {
-                try {
-                    if (!isConnected() || !getGroupJid() || !getActiveLending()) return;
+            try {
+                if (isConnected() && getGroupJid() && getActiveLending()) {
                     const rollToClaim = getActiveLending().roll;
                     const quoteTarget = messageCache.get(rollToClaim.messageId) || getActiveLending().msg || {
                         key: {
@@ -1079,22 +1081,20 @@ function createBotCommands({
                     const sent = await throttledSend(getGroupJid(), {text: claimCmd}, {quoted: quoteTarget});
                     if (sent) {
                         setPending(claimCmd);
-                        pendingLending = getActiveLending();
+                        setPendingLending(lendingObj);
                         setActiveLending(null);
-                        activeLendingTimer = null;
                         const sentEvt = claimRegistry.logEvent(
                             "lend_claim_sent",
-                            `${claimCmd} enviado tras 28s anti-robo para @${pendingLending.requester.number} (${rollToClaim.nombre})`
+                            `${claimCmd} enviado de inmediato para @${lendingObj.requester.number} (${rollToClaim.nombre})`
                         );
                         broadcast({type: "event_logged", event: sentEvt});
                         broadcastStateSummary(`Préstamo: ${claimCmd} enviado por ${rollToClaim.nombre}`);
                     }
-                } catch (err) {
-                    console.error("[sidecar][lend] Error enviando claim de préstamo:", err.message);
-                    setActiveLending(null);
-                    activeLendingTimer = null;
                 }
-            }, 28000);
+            } catch (err) {
+                console.error("[sidecar][lend] Error enviando claim de préstamo:", err.message);
+                setActiveLending(null);
+            }
 
             return true;
         }

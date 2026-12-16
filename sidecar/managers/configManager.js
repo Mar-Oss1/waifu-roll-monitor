@@ -39,7 +39,7 @@ const DEFAULT_CONFIG = {
         lend_min_valor: 15000,
         wait_reply_timeout_sec: 25,
         claim_delay_sec: 2.0,
-        anime_wishlist_claim_delay_sec: 29,
+        anime_wishlist_claim_delay_sec: 31,
         owner_name: "マーヴィン",
         claim_success_regex: "se c[o0]?gi[o0ó] a|fue arrastrada a una cueva por|ha sido reclamad[oa] por",
         bot_error_regex: "error|no pudo|falló|fallo|intent|cooldown|espera|ya reclamado",

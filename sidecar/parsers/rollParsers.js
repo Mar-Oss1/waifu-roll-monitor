@@ -229,8 +229,13 @@ function parseCharacterList(texto, options = {}) {
 
         if (!rawName || rawName.length < 2) continue;
 
-        // Limpiar cualquier residuo de corchetes o paréntesis de estado en el nombre (ej. [Reclamado por Marvin])
-        rawName = rawName.replace(/\[[^\]]+\]/g, "").replace(/\([^\)]+\)/g, "").trim();
+        // Limpiar únicamente corchetes/paréntesis de estado o valor numérico (ej. [Reclamado por Marvin], (426), (Libre)),
+        // conservando identificadores de anime entre paréntesis dentro del nombre (ej. Nanaka (Saihito))
+        rawName = rawName
+            .replace(/\[[^\]]+\]/g, "")
+            .replace(/\(\s*[0-9.,kK]+\s*(?:pts|puntos)?\s*\)/gi, "")
+            .replace(/\(\s*(?:reclamad[oa](?:\s+por\s+[^\)]+)?|libre|disponible|free)\s*\)/gi, "")
+            .trim();
 
         // Limpiar cualquier residuo de valor concatenado de alertas (ej: "- Valor: N/D", "- Valor: 15,000 pts")
         rawName = rawName.replace(/\s*-\s*valor\s*:\s*.*$/i, "").trim();

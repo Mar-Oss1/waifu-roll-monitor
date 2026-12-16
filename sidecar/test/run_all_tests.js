@@ -551,6 +551,45 @@ async function itAsync(name, fn) {
         }
     });
 
+    await itAsync(".prestar sends #c immediately without 28s wait and without setPending ReferenceError", async () => {
+        const sentMessages = [];
+        const prevGroup = getGroupJid();
+        const prevLastClaim = claimRegistry.lastClaimAt;
+        const testChar = `ImmediatePrestar_${Date.now()}`;
+        setMockSock({
+            sendMessage: async (jid, body, opts) => {
+                sentMessages.push({ jid, text: body?.text || "", opts });
+                return { key: { id: `mock_c_${Date.now()}` } };
+            },
+        });
+        setGroupJid("120363000000000000@g.us");
+        claimRegistry.lastClaimAt = 0;
+
+        try {
+            let replyMsg = "";
+            const replyFn = async (text) => { replyMsg = text; };
+            const quotedRoll = {
+                id: `msg_imm_prestar_${Date.now()}`,
+                sender: "bot@s.whatsapp.net",
+                text: `Nombre: ${testChar}\nAnime: Anime Generico\nValor: 20,000\nEstado: Libre\nGénero: Mujer`,
+            };
+            const t0 = Date.now();
+            const h = await handleBotCommand(".prestar", replyFn, false, quotedRoll, null, nonOwnerContext);
+            const elapsedMs = Date.now() - t0;
+
+            assert.strictEqual(h, true);
+            assert.strictEqual(replyMsg.includes("PRÉSTAMO DE CLAIM ACTIVADO"), true);
+            assert.strictEqual(elapsedMs < 5000, true, `Expected immediate #c (<5s), took ${elapsedMs}ms`);
+            assert.strictEqual(sentMessages.some((m) => m.text === "#c" && m.opts?.quoted), true, "Expected #c sent immediately quoting roll");
+        } finally {
+            clearActiveLending();
+            claimRegistry.unclaimCharacter(testChar);
+            claimRegistry.lastClaimAt = prevLastClaim;
+            setMockSock(null);
+            setGroupJid(prevGroup);
+        }
+    });
+
     await itAsync(".prestar rejects roll that is already claimed", async () => {
         let msg = "";
         let mentions = [];
@@ -939,6 +978,22 @@ async function itAsync(name, fn) {
         for (const meta of ["personajes", "reclamados", "lista de personajes", "página", "re:zero"]) {
             assert.strictEqual(namesLower.some(n => n.includes(meta)), false, `Metadata '${meta}' was parsed as character!`);
         }
+    });
+
+    it("Preserves anime identifiers in parentheses inside character names (e.g. Nanaka (Saihito)) while stripping numeric value parentheses", () => {
+        const listText = [
+            "» *Nanaka (Saihito)* (426) • Reclamado por マーヴィン",
+            "» *Diana (Saihito)* (143) • Libre",
+            "» *Chronoa (Saihito)* (50) • Libre",
+        ].join("\n");
+
+        const parsed = parseCharacterList(listText);
+        assert.strictEqual(parsed.length, 3, `Expected 3 characters, got ${parsed.length}`);
+        assert.deepStrictEqual(
+            parsed.map(c => c.nombre),
+            ["Nanaka (Saihito)", "Diana (Saihito)", "Chronoa (Saihito)"]
+        );
+        assert.deepStrictEqual(parsed.map(c => c.valor), [426, 143, 50]);
     });
 
     // -------------------------------------------------------------

@@ -958,6 +958,8 @@ const {handleBotCommand, handleOwnerCommand} = createBotCommands({
     setPendingTradeProposal: (v) => { pendingTradeProposal = v; },
     getActiveLending: () => activeLending,
     setActiveLending: (v) => { activeLending = v; },
+    setPendingLending: (v) => { pendingLending = v; },
+    setPending,
     getLastSeenRoll: () => lastSeenRoll,
     throttledSend,
     broadcast,
@@ -1697,7 +1699,7 @@ async function processIncomingGroupMessage(m) {
     }
 
     // Evaluación de Reclamo Diferido para rolls ajenos de Anime Wishlist (Cortesía / Anti-Robo ~29s)
-    const courtesyDelaySec = Number(auto.anime_wishlist_claim_delay_sec ?? 29);
+    const courtesyDelaySec = Number(auto.anime_wishlist_claim_delay_sec ?? 31);
     const ownerName = auto.owner_name || configMgr?.data?.automation?.owner_name || "マーヴィン";
     const myOwnerNum = myJid ? myJid.split("@")[0].split(":")[0] : "";
     const isAnimeWishlistMatch = Boolean(
