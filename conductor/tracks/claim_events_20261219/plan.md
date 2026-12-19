@@ -26,11 +26,11 @@
   - [x] Ejecutar `node sidecar/test/run_all_tests.js` y confirmar paso al 100%.
 - [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`) (f6f8b9c)
 
-## Fase 3: Toggle en Dashboard Web y cierre para despliegue
-- [~] Task: Agregar toggle `claim_events` en `sidecar/dashboard.html`
-  - [ ] Añadir interruptor `c_claim_events` en el bloque de automatización junto a `allow_claim_foreign` y `skip_roll_if_claim_cooldown`.
-  - [ ] Sincronizar lectura (`a.claim_events !== false`) y guardado (`automation.claim_events`) en el JS del Dashboard.
-  - [ ] Validar sintaxis y consistencia de `sidecar/dashboard.html`, y ejecutar `node sidecar/test/run_all_tests.js`.
-- [ ] Task: Preparar comandos de despliegue para aprobación manual
-  - [ ] Presentar comandos `scp` únicamente para los archivos modificados en `sidecar/` (`utils/text.js`, `parsers/rollParsers.js`, `managers/configManager.js`, `engines/claimEngine.js`, `sidecar.js`, `dashboard.html`) y `pm2 restart waifu-bot` sin tocar `data/` ni `sidecar/auth/`.
-- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+## Fase 3: Toggle en Dashboard Web y cierre para despliegue [checkpoint: 467337e]
+- [x] Task: Agregar toggle `claim_events` en `sidecar/dashboard.html` (467337e)
+  - [x] Añadir interruptor `c_claim_events` en el bloque de automatización junto a `allow_claim_foreign` y `skip_roll_if_claim_cooldown`.
+  - [x] Sincronizar lectura (`a.claim_events !== false`) y guardado (`automation.claim_events`) en el JS del Dashboard.
+  - [x] Validar sintaxis y consistencia de `sidecar/dashboard.html`, y ejecutar `node sidecar/test/run_all_tests.js`.
+- [x] Task: Preparar comandos de despliegue para aprobación manual (467337e)
+  - [x] Presentar comandos `scp` únicamente para los archivos modificados en `sidecar/` (`utils/text.js`, `parsers/rollParsers.js`, `managers/configManager.js`, `engines/claimEngine.js`, `sidecar.js`, `dashboard.html`) y `pm2 restart waifu-bot` sin tocar `data/` ni `sidecar/auth/`.
+- [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`) (467337e)
