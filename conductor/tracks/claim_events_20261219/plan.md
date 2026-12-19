@@ -1,19 +1,19 @@
 # Plan de Implementación: Soporte de reclamo prioritario para personajes de Evento (`claim_events`)
 
-## Fase 1: Parser de `evento` y configuración con fallback seguro
-- [ ] Task: Escribir pruebas fallidas (Red) para `parseRollText`, `parseCharacterList` y `ConfigManager` en `sidecar/test/run_all_tests.js`
-  - [ ] Verificar que `parseRollText` extrae `evento` con emoji (`❄️ Evento » Navidad 2026`), sin emoji (`Evento » Verano 2027`), case-insensitive y devuelve `null` en rolls normales.
-  - [ ] Verificar que `parseCharacterList` sigue devolviendo `[]` en tarjetas con `Evento »`.
-  - [ ] Verificar que `ConfigManager` aplica fallback `automation.claim_events === true` cuando la clave no existe en `bot_config.json`.
-- [ ] Task: Implementar extracción de `evento` en `sidecar/utils/text.js` y `sidecar/parsers/rollParsers.js`, y `claim_events: true` en `sidecar/managers/configManager.js` y `data/bot_config.example.json` (Green)
-  - [ ] Añadir alias `evento` y `event` en `KEY_ALIASES` (`sidecar/utils/text.js`).
-  - [ ] Devolver `evento: fields.evento || null` en `parseRollText` sin afectar `parseCharacterList` ni `isRwRollResponse`.
-  - [ ] Añadir `claim_events: true` en `DEFAULT_CONFIG.automation` (`sidecar/managers/configManager.js`) y en la plantilla `data/bot_config.example.json`.
-  - [ ] Ejecutar `node sidecar/test/run_all_tests.js` y confirmar paso al 100%.
-- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+## Fase 1: Parser de `evento` y configuración con fallback seguro [checkpoint: cb67e3b]
+- [x] Task: Escribir pruebas fallidas (Red) para `parseRollText`, `parseCharacterList` y `ConfigManager` en `sidecar/test/run_all_tests.js` (cb67e3b)
+  - [x] Verificar que `parseRollText` extrae `evento` con emoji (`❄️ Evento » Navidad 2026`), sin emoji (`Evento » Verano 2027`), case-insensitive y devuelve `null` en rolls normales.
+  - [x] Verificar que `parseCharacterList` sigue devolviendo `[]` en tarjetas con `Evento »`.
+  - [x] Verificar que `ConfigManager` aplica fallback `automation.claim_events === true` cuando la clave no existe en `bot_config.json`.
+- [x] Task: Implementar extracción de `evento` en `sidecar/utils/text.js` y `sidecar/parsers/rollParsers.js`, y `claim_events: true` en `sidecar/managers/configManager.js` y `data/bot_config.example.json` (Green) (cb67e3b)
+  - [x] Añadir alias `evento` y `event` en `KEY_ALIASES` (`sidecar/utils/text.js`).
+  - [x] Devolver `evento: fields.evento || null` en `parseRollText` sin afectar `parseCharacterList` ni `isRwRollResponse`.
+  - [x] Añadir `claim_events: true` en `DEFAULT_CONFIG.automation` (`sidecar/managers/configManager.js`) y en la plantilla `data/bot_config.example.json`.
+  - [x] Ejecutar `node sidecar/test/run_all_tests.js` y confirmar paso al 100%.
+- [x] Task: Phase Verification & Checkpoint (Refer to `workflow.md`) (cb67e3b)
 
 ## Fase 2: Motor de decisión (`claimEngine.js`) y flujo diferido (`sidecar.js`)
-- [ ] Task: Escribir pruebas fallidas (Red) para `evaluateClaimDecision` y `processIncomingGroupMessage` en `sidecar/test/run_all_tests.js`
+- [~] Task: Escribir pruebas fallidas (Red) para `evaluateClaimDecision` y `processIncomingGroupMessage` en `sidecar/test/run_all_tests.js`
   - [ ] `evaluateClaimDecision` con `claim_events: true` prioriza rolls de evento de cualquier género y valor bajo, omitiendo `filters.*` (`code: "EVENT_PRIORITY_CLAIM"`, motivo `Evento: <evento>`).
   - [ ] `evaluateClaimDecision` con `claim_events: false` evalúa el roll de evento con reglas normales de género/valor/filtros.
   - [ ] `processIncomingGroupMessage` reclama inmediatamente un roll **propio** de evento con `claim_events: true`.
