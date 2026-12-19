@@ -2956,6 +2956,331 @@ async function itAsync(name, fn) {
         }
     });
 
+    it("evaluateClaimDecision prioritizes event rolls (any gender/value, bypassing filters.*) when claim_events is true, and evaluates normally when false", () => {
+        const dummyCatalog = { isSpecial: () => false };
+        const dummyRegistry = {
+            hasBeenClaimed: () => ({ duplicate: false }),
+            lastGlobalAcceptedAt: 0,
+            lastAcceptedPerChar: {},
+        };
+        const lowValueMaleEvent = parseRollText(
+            "❀ Nombre » Personaje Evento (Navidad 2026)\n" +
+            "⚥ Género » Hombre\n" +
+            "☆ Valor » 320\n" +
+            "♡ Estado » Libre\n" +
+            "❖ Fuente » Random Anime\n" +
+            "❄️ Evento » Navidad 2026",
+            "evt_eval_1",
+            "WaifuBot"
+        );
+        const lowValueUnknownEvent = parseRollText(
+            "❀ Nombre » Criatura Evento\n" +
+            "⚥ Género » Desconocido\n" +
+            "☆ Valor » 150\n" +
+            "♡ Estado » Libre\n" +
+            "❖ Fuente » Otro Anime\n" +
+            "❄️ Evento » Navidad 2026",
+            "evt_eval_2",
+            "WaifuBot"
+        );
+        const filters = { min_valor: 50000, generos: ["Mujer"], fuentes: ["Solo Este Anime"] };
+
+        // Con claim_events: true (pasa por encima de valor, género y filters.*)
+        const d1 = evaluateClaimDecision(lowValueMaleEvent, {
+            catalog: dummyCatalog,
+            registry: dummyRegistry,
+            cfg: { automation: { claim_events: true, female_min_valor: 10000, male_min_valor: 15000 } },
+            filters,
+        });
+        assert.strictEqual(d1.allow, true);
+        assert.strictEqual(d1.code, "EVENT_PRIORITY_CLAIM");
+        assert.strictEqual(d1.reason.includes("Evento: Navidad 2026"), true);
+
+        const d2 = evaluateClaimDecision(lowValueUnknownEvent, {
+            catalog: dummyCatalog,
+            registry: dummyRegistry,
+            cfg: { automation: { claim_events: true, female_min_valor: 10000, male_min_valor: 15000 } },
+            filters,
+        });
+        assert.strictEqual(d2.allow, true);
+        assert.strictEqual(d2.code, "EVENT_PRIORITY_CLAIM");
+
+        // Con fallback (claim_events omitido -> true)
+        const dFallback = evaluateClaimDecision(lowValueMaleEvent, {
+            catalog: dummyCatalog,
+            registry: dummyRegistry,
+            cfg: { automation: { female_min_valor: 10000, male_min_valor: 15000 } },
+            filters,
+        });
+        assert.strictEqual(dFallback.allow, true);
+        assert.strictEqual(dFallback.code, "EVENT_PRIORITY_CLAIM");
+
+        // Con claim_events: false (vuelve a reglas normales -> rechazado por filtros / valor)
+        const dOff = evaluateClaimDecision(lowValueMaleEvent, {
+            catalog: dummyCatalog,
+            registry: dummyRegistry,
+            cfg: { automation: { claim_events: false, female_min_valor: 10000, male_min_valor: 15000 } },
+            filters: {},
+        });
+        assert.strictEqual(dOff.allow, false);
+        assert.strictEqual(dOff.code, "VALUE_THRESHOLD_LOW");
+    });
+
+    await itAsync("processIncomingGroupMessage claims own event roll immediately when claim_events is true", async () => {
+        const testGroup = "120363000000000000@g.us";
+        const prevAuto = { ...configMgr.data.automation };
+        const prevGroup = getGroupJid();
+        const prevDelay = configMgr.data.automation.claim_delay_sec;
+        const sentMessages = [];
+        try {
+            setGroupJid(testGroup);
+            setMonitorActive(true);
+            if (configMgr?.data?.whatsapp) configMgr.data.whatsapp.send_gap_ms = 0;
+            configMgr.data.automation.enabled = true;
+            configMgr.data.automation.dry_run = false;
+            configMgr.data.automation.allow_claim = true;
+            configMgr.data.automation.allow_claim_foreign = false;
+            configMgr.data.automation.claim_events = true;
+            configMgr.data.automation.claim_delay_sec = 0.01;
+            claimRegistry.lastClaimAt = 0;
+            claimRegistry.unclaimCharacter("Aqua (Navidad 2026)");
+            clearAnimeWishlistClaims();
+
+            setMockSock({
+                sendMessage: async (targetJid, content, opts) => {
+                    sentMessages.push({ targetJid, content, opts });
+                    return { key: { id: "sent-evt-own-" + Date.now() } };
+                }
+            });
+
+            const rollId = "msg-evt-own-" + Date.now();
+            // Simular roll propio enviando #rw primero (fromMe: true)
+            await processIncomingGroupMessage({
+                key: { id: "cmd-own-evt-" + Date.now(), remoteJid: testGroup, participant: "34600000000@s.whatsapp.net", fromMe: true },
+                pushName: "マーヴィン",
+                message: { conversation: "#rw" },
+            });
+            await processIncomingGroupMessage({
+                key: { id: rollId, remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "WaifuBot",
+                message: {
+                    extendedTextMessage: {
+                        text:
+                            "❀ Nombre » Aqua (Navidad 2026)\n" +
+                            "⚥ Género » Mujer\n" +
+                            "☆ Valor » 500\n" +
+                            "♡ Estado » Libre\n" +
+                            "❖ Fuente » Kono Subarashii Sekai ni Shukufuku wo!\n" +
+                            "❄️ Evento » Navidad 2026",
+                        contextInfo: {
+                            stanzaId: "cmd-own-evt-q",
+                            participant: "",
+                            quotedMessage: { conversation: "#rw You" },
+                        },
+                    },
+                },
+            });
+
+            const claimsSent = sentMessages.filter(m => m.content?.text === "#c");
+            assert.strictEqual(claimsSent.length, 1, "Own event roll must be claimed immediately");
+            assert.strictEqual(getActiveAnimeWishlistClaim("aqua (navidad 2026)"), null, "Own event roll must not use deferred foreign queue");
+            claimRegistry.unclaimCharacter("Aqua (Navidad 2026)");
+            claimRegistry.claimedMessageIds.delete(rollId);
+        } finally {
+            configMgr.data.automation = { ...prevAuto, claim_delay_sec: prevDelay };
+            setGroupJid(prevGroup);
+            setMockSock(null);
+            clearAnimeWishlistClaims();
+        }
+    });
+
+    await itAsync("processIncomingGroupMessage uses deferred courtesy window for foreign event roll even when allow_claim_foreign is false, and cancels if claimed by another player", async () => {
+        const testGroup = "120363000000000000@g.us";
+        const prevAuto = { ...configMgr.data.automation };
+        const prevGroup = getGroupJid();
+        const sentMessages = [];
+        try {
+            setGroupJid(testGroup);
+            setMonitorActive(true);
+            if (configMgr?.data?.whatsapp) configMgr.data.whatsapp.send_gap_ms = 0;
+            configMgr.data.automation.enabled = true;
+            configMgr.data.automation.dry_run = false;
+            configMgr.data.automation.allow_claim = true;
+            configMgr.data.automation.allow_claim_foreign = false;
+            configMgr.data.automation.claim_events = true;
+            configMgr.data.automation.anime_wishlist_claim_delay_sec = 0.05;
+            claimRegistry.lastClaimAt = 0;
+            claimRegistry.unclaimCharacter("Teto Kasane (Navidad 2026)");
+            claimRegistry.unclaimCharacter("Albedo (Navidad 2026)");
+            clearAnimeWishlistClaims();
+
+            setMockSock({
+                sendMessage: async (targetJid, content, opts) => {
+                    sentMessages.push({ targetJid, content, opts });
+                    return { key: { id: "sent-evt-foreign-" + Date.now() } };
+                }
+            });
+
+            // 1) Foreign event roll libre -> espera delay y reclama
+            const rollId1 = "msg-evt-for-1-" + Date.now();
+            await processIncomingGroupMessage({
+                key: { id: rollId1, remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "WaifuBot",
+                message: {
+                    extendedTextMessage: {
+                        text:
+                            "❀ Nombre » Teto Kasane (Navidad 2026)\n" +
+                            "⚥ Género » Mujer\n" +
+                            "☆ Valor » 800\n" +
+                            "♡ Estado » Libre\n" +
+                            "❖ Fuente » UTAU\n" +
+                            "❄️ Evento » Navidad 2026",
+                        contextInfo: {
+                            stanzaId: "cmd-for-evt-1",
+                            participant: "34611111111@s.whatsapp.net",
+                            quotedMessage: { conversation: "#rw" },
+                        },
+                    },
+                },
+            });
+
+            assert.strictEqual(sentMessages.filter(m => m.content?.text === "#c").length, 0, "Foreign event roll must NOT claim at t=0");
+            assert.notStrictEqual(getActiveAnimeWishlistClaim("teto kasane (navidad 2026)"), null, "Foreign event roll must hold pending courtesy claim");
+
+            await new Promise(r => setTimeout(r, 150));
+            assert.strictEqual(sentMessages.filter(m => m.content?.text === "#c").length, 1, "Foreign event roll must send #c after courtesy delay");
+
+            // 2) Foreign event roll reclamado por otro durante la ventana -> cancela
+            configMgr.data.automation.anime_wishlist_claim_delay_sec = 2.0;
+            const rollId2 = "msg-evt-for-2-" + Date.now();
+            await processIncomingGroupMessage({
+                key: { id: rollId2, remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "WaifuBot",
+                message: {
+                    extendedTextMessage: {
+                        text:
+                            "❀ Nombre » Albedo (Navidad 2026)\n" +
+                            "⚥ Género » Mujer\n" +
+                            "☆ Valor » 19930\n" +
+                            "♡ Estado » Libre\n" +
+                            "❖ Fuente » Overlord\n" +
+                            "❄️ Evento » Navidad 2026",
+                        contextInfo: {
+                            stanzaId: "cmd-for-evt-2",
+                            participant: "34611111111@s.whatsapp.net",
+                            quotedMessage: { conversation: "#rw" },
+                        },
+                    },
+                },
+            });
+
+            assert.notStrictEqual(getActiveAnimeWishlistClaim("albedo (navidad 2026)"), null, "Pending claim for Albedo must be active");
+            await processIncomingGroupMessage({
+                key: { id: "msg-stolen-albedo-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "WaifuBot",
+                message: { conversation: "☆ ¡Albedo (Navidad 2026) ha sido reclamado por @Otro!" },
+            });
+            assert.strictEqual(getActiveAnimeWishlistClaim("albedo (navidad 2026)"), null, "Pending claim must cancel when stolen during courtesy window");
+
+            claimRegistry.unclaimCharacter("Teto Kasane (Navidad 2026)");
+            claimRegistry.unclaimCharacter("Albedo (Navidad 2026)");
+            claimRegistry.claimedMessageIds.delete(rollId1);
+            claimRegistry.claimedMessageIds.delete(rollId2);
+        } finally {
+            configMgr.data.automation = prevAuto;
+            setGroupJid(prevGroup);
+            setMockSock(null);
+            clearAnimeWishlistClaims();
+        }
+    });
+
+    await itAsync("processIncomingGroupMessage respects allow_claim: false as master off switch even for event rolls (own and foreign)", async () => {
+        const testGroup = "120363000000000000@g.us";
+        const prevAuto = { ...configMgr.data.automation };
+        const prevGroup = getGroupJid();
+        const sentMessages = [];
+        try {
+            setGroupJid(testGroup);
+            setMonitorActive(true);
+            if (configMgr?.data?.whatsapp) configMgr.data.whatsapp.send_gap_ms = 0;
+            configMgr.data.automation.enabled = true;
+            configMgr.data.automation.dry_run = false;
+            configMgr.data.automation.allow_claim = false;
+            configMgr.data.automation.allow_claim_foreign = true;
+            configMgr.data.automation.claim_events = true;
+            configMgr.data.automation.anime_wishlist_claim_delay_sec = 0.05;
+            configMgr.data.automation.claim_delay_sec = 0.01;
+            claimRegistry.lastClaimAt = 0;
+            claimRegistry.unclaimCharacter("Kurumi Tokisaki (Navidad 2026)");
+            clearAnimeWishlistClaims();
+
+            setMockSock({
+                sendMessage: async (targetJid, content, opts) => {
+                    sentMessages.push({ targetJid, content, opts });
+                    return { key: { id: "sent-evt-off-" + Date.now() } };
+                }
+            });
+
+            // Ajeno
+            await processIncomingGroupMessage({
+                key: { id: "msg-evt-off-for-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "WaifuBot",
+                message: {
+                    extendedTextMessage: {
+                        text:
+                            "❀ Nombre » Kurumi Tokisaki (Navidad 2026)\n" +
+                            "⚥ Género » Mujer\n" +
+                            "☆ Valor » 19950\n" +
+                            "♡ Estado » Libre\n" +
+                            "❖ Fuente » Date A Live\n" +
+                            "❄️ Evento » Navidad 2026",
+                        contextInfo: {
+                            stanzaId: "cmd-off-for",
+                            participant: "34611111111@s.whatsapp.net",
+                            quotedMessage: { conversation: "#rw" },
+                        },
+                    },
+                },
+            });
+
+            // Propio
+            await processIncomingGroupMessage({
+                key: { id: "cmd-off-own-" + Date.now(), remoteJid: testGroup, participant: "34600000000@s.whatsapp.net", fromMe: true },
+                pushName: "マーヴィン",
+                message: { conversation: "#rw" },
+            });
+            await processIncomingGroupMessage({
+                key: { id: "msg-evt-off-own-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "WaifuBot",
+                message: {
+                    extendedTextMessage: {
+                        text:
+                            "❀ Nombre » Satoru Gojou (Navidad 2026)\n" +
+                            "⚥ Género » Hombre\n" +
+                            "☆ Valor » 19942\n" +
+                            "♡ Estado » Libre\n" +
+                            "❖ Fuente » Jujutsu Kaisen\n" +
+                            "❄️ Evento » Navidad 2026",
+                        contextInfo: {
+                            stanzaId: "cmd-off-own-q",
+                            participant: "",
+                            quotedMessage: { conversation: "#rw You" },
+                        },
+                    },
+                },
+            });
+
+            await new Promise(r => setTimeout(r, 100));
+            assert.strictEqual(sentMessages.filter(m => m.content?.text === "#c").length, 0, "No #c may be sent when allow_claim is false");
+            assert.strictEqual(getActiveAnimeWishlistClaim("kurumi tokisaki (navidad 2026)"), null, "No deferred event claim may be scheduled when allow_claim is false");
+        } finally {
+            configMgr.data.automation = prevAuto;
+            setGroupJid(prevGroup);
+            setMockSock(null);
+            clearAnimeWishlistClaims();
+        }
+    });
+
     console.log("\n=========================================");
     console.log(`FINAL RESULTS: ${passed}/${total} TESTS PASSED`);
     console.log("=========================================\n");

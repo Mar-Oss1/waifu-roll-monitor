@@ -1698,10 +1698,12 @@ async function processIncomingGroupMessage(m) {
         )}m restantes)`;
     }
 
-    // Evaluación de Reclamo Diferido para rolls ajenos de Anime Wishlist (Cortesía / Anti-Robo ~29s)
+    // Evaluación de Reclamo Diferido para rolls ajenos de Evento o Anime Wishlist (Cortesía / Anti-Robo ~31s)
     const courtesyDelaySec = Number(auto.anime_wishlist_claim_delay_sec ?? 31);
     const ownerName = auto.owner_name || configMgr?.data?.automation?.owner_name || "マーヴィン";
     const myOwnerNum = myJid ? myJid.split("@")[0].split(":")[0] : "";
+    const claimEventsEnabled = (auto.claim_events ?? true) === true;
+    const isEventPriority = Boolean(claimEventsEnabled && parsedRoll.evento);
     const isAnimeWishlistMatch = Boolean(
         parsedRoll.fuente &&
         animeWishlistMgr &&
@@ -1711,23 +1713,30 @@ async function processIncomingGroupMessage(m) {
     const isClaimedState = isRollStateClaimed(parsedRoll.estado);
     const dupCheck = claimRegistry.hasBeenClaimed(parsedRoll.messageId, parsedRoll.nombreNorm);
 
-    let isEligibleAnimeWishForeign = false;
-    if (!ownRoll && isAnimeWishlistMatch && !isClaimedState && !dupCheck.duplicate && auto.enabled && auto.allow_claim) {
+    if (shouldClaim && (!auto.enabled || !auto.allow_claim)) {
+        shouldClaim = false;
+        finalReason = `${decision.reason} | Reclamo automático desactivado`;
+    }
+
+    let isEligibleDeferredForeign = false;
+    const deferredCode = isEventPriority ? "EVENT_PRIORITY_CLAIM" : "ANIME_WISHLIST_CLAIM";
+    const deferredLabel = isEventPriority ? `Evento: ${parsedRoll.evento}` : `Anime Wishlist match ('${parsedRoll.fuente}')`;
+    if (!ownRoll && (isEventPriority || isAnimeWishlistMatch) && !isClaimedState && !dupCheck.duplicate && auto.enabled && auto.allow_claim) {
         if (claimCdRem > courtesyDelaySec) {
-            finalReason = `Anime Wishlist match ('${parsedRoll.fuente}'), pero en cooldown de claim (${Math.ceil(claimCdRem / 60)}m restantes)`;
+            finalReason = `${deferredLabel}, pero en cooldown de claim (${Math.ceil(claimCdRem / 60)}m restantes)`;
         } else {
-            isEligibleAnimeWishForeign = true;
-            shouldClaim = false; // Se tramita de forma diferida tras la ventana de cortesía (~29s), no por el camino inmediato
-            finalReason = `Anime Wishlist match ('${parsedRoll.fuente}') - Esperando ventana de cortesía (${courtesyDelaySec}s anti-robo)`;
+            isEligibleDeferredForeign = true;
+            shouldClaim = false; // Se tramita de forma diferida tras la ventana de cortesía (~31s), no por el camino inmediato
+            finalReason = `${deferredLabel} - Esperando ventana de cortesía (${courtesyDelaySec}s anti-robo)`;
         }
     }
 
     const rollEntry = {
         ...parsedRoll,
         isOwn: ownRoll,
-        accepted: isEligibleAnimeWishForeign ? true : decision.allow,
-        willClaim: isEligibleAnimeWishForeign ? true : shouldClaim,
-        code: isEligibleAnimeWishForeign ? "ANIME_WISHLIST_CLAIM" : decision.code,
+        accepted: isEligibleDeferredForeign ? true : decision.allow,
+        willClaim: isEligibleDeferredForeign ? true : shouldClaim,
+        code: isEligibleDeferredForeign ? deferredCode : decision.code,
         reasons: finalReason,
     };
 
@@ -1735,17 +1744,17 @@ async function processIncomingGroupMessage(m) {
     broadcast({type: "roll_processed", roll: rollEntry});
     downloadAndBroadcastRollImage(m, rollEntry).catch(() => null);
     broadcastStateSummary(
-        `Roll: ${parsedRoll.nombre} (${(isEligibleAnimeWishForeign || decision.allow) ? "Elegible" : "Rechazado"})`
+        `Roll: ${parsedRoll.nombre} (${(isEligibleDeferredForeign || decision.allow) ? "Elegible" : "Rechazado"})`
     );
 
     console.log(
         `[sidecar][ROLL] 🎲 ${parsedRoll.nombre} (${parsedRoll.fuente}) | ${parsedRoll.genero} | ${parsedRoll.valor} | ${
             ownRoll ? "PROPIO" : "AJENO"
-        } -> claim=${isEligibleAnimeWishForeign || shouldClaim} [${isEligibleAnimeWishForeign ? "ANIME_WISHLIST_CLAIM" : decision.code}: ${finalReason}]`
+        } -> claim=${isEligibleDeferredForeign || shouldClaim} [${isEligibleDeferredForeign ? deferredCode : decision.code}: ${finalReason}]`
     );
 
     // 5) Ejecutar reclamo automático en Node.js
-    if (isEligibleAnimeWishForeign && auto.enabled && auto.allow_claim) {
+    if (isEligibleDeferredForeign && auto.enabled && auto.allow_claim) {
         if (!auto.dry_run) {
             // Bloqueo inmediato síncrono para prevenir condiciones de carrera (<500ms)
             const locked = claimRegistry.acquireLockAndMark(parsedRoll.messageId, parsedRoll.nombreNorm);
@@ -1794,12 +1803,12 @@ async function processIncomingGroupMessage(m) {
                         setPending(claimCmd);
                         pendingAnimeWishlistClaim = pendingClaim;
                         const evt = claimRegistry.logEvent(
-                            "anime_wishlist_claim_sent",
-                            `${claimCmd} enviado tras ${courtesyDelaySec}s de cortesía por ${parsedRoll.nombre} (${parsedRoll.fuente})`
+                            isEventPriority ? "event_claim_sent" : "anime_wishlist_claim_sent",
+                            `${claimCmd} enviado tras ${courtesyDelaySec}s de cortesía por ${parsedRoll.nombre} (${isEventPriority ? `Evento: ${parsedRoll.evento}` : parsedRoll.fuente})`
                         );
                         broadcast({ type: "event_logged", event: evt, claimedChar: parsedRoll.nombreNorm });
                         broadcastStateSummary(`${claimCmd} enviado tras cortesía por ${parsedRoll.nombre}`);
-                        console.log(`[sidecar][anime_wishlist] ✅ ${claimCmd} enviado tras ${courtesyDelaySec}s de espera por '${parsedRoll.nombre}'`);
+                        console.log(`[sidecar][${isEventPriority ? "evento" : "anime_wishlist"}] ✅ ${claimCmd} enviado tras ${courtesyDelaySec}s de espera por '${parsedRoll.nombre}'`);
                     } else {
                         claimRegistry.unclaimCharacter(parsedRoll.nombre);
                     }
@@ -1813,14 +1822,14 @@ async function processIncomingGroupMessage(m) {
             activeAnimeWishlistClaim = pendingClaim;
 
             const evt = claimRegistry.logEvent(
-                "anime_wishlist_claim_waiting",
-                `Reclamo diferido programado para ${parsedRoll.nombre} (${parsedRoll.fuente}). Esperando ${courtesyDelaySec}s anti-robo.`
+                isEventPriority ? "event_claim_waiting" : "anime_wishlist_claim_waiting",
+                `Reclamo diferido programado para ${parsedRoll.nombre} (${isEventPriority ? `Evento: ${parsedRoll.evento}` : parsedRoll.fuente}). Esperando ${courtesyDelaySec}s anti-robo.`
             );
             broadcast({ type: "event_logged", event: evt });
             broadcastStateSummary(`Espera cortesía (${courtesyDelaySec}s): ${parsedRoll.nombre}`);
-            console.log(`[sidecar][anime_wishlist] ⏳ Roll ajeno de anime wishlist: '${parsedRoll.nombre}' (${parsedRoll.fuente}). Candado síncrono adquirido. Esperando ${courtesyDelaySec}s de cortesía.`);
+            console.log(`[sidecar][${isEventPriority ? "evento" : "anime_wishlist"}] ⏳ Roll ajeno (${isEventPriority ? `Evento: ${parsedRoll.evento}` : "anime wishlist"}): '${parsedRoll.nombre}' (${parsedRoll.fuente}). Candado síncrono adquirido. Esperando ${courtesyDelaySec}s de cortesía.`);
         } else {
-            const evt = claimRegistry.logEvent("dry_run", `Habría programado reclamo de cortesía (${courtesyDelaySec}s) para ${parsedRoll.nombre} (${parsedRoll.fuente})`);
+            const evt = claimRegistry.logEvent("dry_run", `Habría programado reclamo de cortesía (${courtesyDelaySec}s) para ${parsedRoll.nombre} (${isEventPriority ? `Evento: ${parsedRoll.evento}` : parsedRoll.fuente})`);
             broadcast({ type: "event_logged", event: evt });
         }
     } else if (shouldClaim && auto.enabled && auto.allow_claim && !auto.dry_run) {

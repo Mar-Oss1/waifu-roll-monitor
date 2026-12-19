@@ -70,6 +70,17 @@ function evaluateClaimDecision(roll, {catalog, registry, cfg, filters = {}, cool
         }
     }
 
+    // 3b. Regla prioritaria de PERSONAJES DE EVENTO (prioridad Wishlist)
+    // Aplica a cualquier género y valor, omitiendo filters.*, cuando claim_events está activo.
+    const claimEventsEnabled = (autoCfg.claim_events ?? true) === true;
+    if (claimEventsEnabled && roll.evento) {
+        return {
+            allow: true,
+            code: "EVENT_PRIORITY_CLAIM",
+            reason: `Evento: ${roll.evento} (prioridad Wishlist)`,
+        };
+    }
+
     // 4. Regla prioritaria de ANIMES ESPECIALES
     // Solo las mujeres tienen pase directo sin importar valor.
     // Hombres y Desconocidos continúan al paso 6 para evaluarse por su valor (male_min_valor).
