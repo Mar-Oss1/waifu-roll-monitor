@@ -697,7 +697,26 @@ function createBotCommands({
 
             // Evaluar rango opcional [minValor] [maxValor]
             const range = parseRangeArgs(parts.slice(1));
-            const characters = parseCharacterList(haremText, range);
+            let characters = parseCharacterList(haremText, range);
+
+            // Fallback: tarjeta individual de roll (#rw) donde parseCharacterList ya ignora metadatos como Valor/Evento
+            if (characters.length === 0 && allCharsInSheet.length === 0) {
+                const roll = parseRollText(haremText);
+                if (roll?.nombre) {
+                    const inMin = range.minVal === null || roll.valor >= range.minVal;
+                    const inMax = range.maxVal === null || roll.valor <= range.maxVal;
+                    if (inMin && inMax) {
+                        characters = [{
+                            nombre: roll.nombre,
+                            valor: roll.valor,
+                            afinidad: roll.valor,
+                            estado: isRollStateClaimed(roll.estado) ? "reclamado" : "libre",
+                            owner: null,
+                            fuente: roll.fuente || null,
+                        }];
+                    }
+                }
+            }
 
             let rangeDesc = "";
             if (range.minVal !== null && range.maxVal !== null) {

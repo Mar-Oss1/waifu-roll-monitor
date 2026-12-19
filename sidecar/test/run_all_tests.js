@@ -1047,6 +1047,33 @@ async function itAsync(name, fn) {
         await handleBotCommand(".wi stop", async () => {}, false, null, null, nonOwnerContext);
     });
 
+    await itAsync(".w falls back to parseRollText when quoting a single #rw roll card (Irene)", async () => {
+        const ireneRollMsg = {
+            id: "msg_roll_irene_" + Date.now(),
+            sender: "bot@s.whatsapp.net",
+            text:
+                "❀ Nombre » Irene\n" +
+                "⚥ Género » Mujer\n" +
+                "☆ Valor » 6495\n" +
+                "♡ Estado » Libre\n" +
+                "❖ Fuente » Arknights",
+        };
+
+        assert.strictEqual(parseCharacterList(ireneRollMsg.text).length, 0, "parseCharacterList should return [] for a single roll card");
+
+        let msgW = "";
+        const replyFnW = async (text) => { msgW = text; };
+        const handledW = await handleBotCommand(".w", replyFnW, false, ireneRollMsg, null, nonOwnerContext);
+        assert.strictEqual(handledW, true);
+        assert.strictEqual(msgW.includes("1 personajes detectados"), true, `Expected 1 character detected, got: ${msgW}`);
+
+        const queueW = getHaremQueue();
+        assert.deepStrictEqual(queueW, ["#wimage Irene"], `Expected ['#wimage Irene'], got ${JSON.stringify(queueW)}`);
+
+        // Reset queue
+        await handleBotCommand(".w stop", async () => {}, false, null, null, nonOwnerContext);
+    });
+
     await itAsync(".w and .wi with full anime sheet (metadata, stats, section header and footer) detect and enqueue only real characters", async () => {
         const fullSheetMsg = {
             id: "msg_sheet_full_" + Date.now(),
