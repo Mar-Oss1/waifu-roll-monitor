@@ -43,7 +43,7 @@ const DEFAULT_CONFIG = {
         anime_wishlist_claim_delay_sec: 31,
         owner_name: "マーヴィン",
         claim_success_regex: "se c[o0]?gi[o0ó] a|fue arrastrada a una cueva por|ha sido reclamad[oa] por",
-        bot_error_regex: "error|no pudo|falló|fallo|intent|cooldown|espera|ya reclamado",
+        bot_error_regex: "error|no pudo|falló|fallo|intent|cooldown|espera|ya reclamado|protegid[oa]",
     },
     trade: {
         enabled: true,
@@ -155,6 +155,15 @@ class ConfigManager {
                     }
                 } else {
                     this.data.automation.claim_success_regex = DEFAULT_CONFIG.automation.claim_success_regex;
+                    this.save();
+                }
+                if (this.data.automation?.bot_error_regex) {
+                    if (!/protegid/i.test(this.data.automation.bot_error_regex)) {
+                        this.data.automation.bot_error_regex += "|protegid[oa]";
+                        this.save();
+                    }
+                } else {
+                    this.data.automation.bot_error_regex = DEFAULT_CONFIG.automation.bot_error_regex;
                     this.save();
                 }
             } catch (e) {

@@ -20,6 +20,7 @@ const {
     parseRangeArgs,
     parseCharacterList,
     parseRollText,
+    parseProtectionWaitSeconds,
     parseTradeProposalFromText,
     parseWinfoResponse,
     formatTimeAgo,
@@ -3353,6 +3354,125 @@ async function itAsync(name, fn) {
             assert.strictEqual(msg.includes("╰─"), false, `Forbidden closing border '╰─' in: ${msg}`);
             assert.strictEqual(parseRollText(msg), null, `parseRollText must return null for formatted msg: ${msg}`);
             assert.strictEqual(parseCharacterList(msg).length, 0, `parseCharacterList must return [] for formatted msg: ${msg}`);
+        }
+    });
+
+    // -------------------------------------------------------------
+    // TEST SUITE 29: .prestar Protection Retry & Lock Release (Buena Vista)
+    // -------------------------------------------------------------
+    console.log("\n--- 29. .prestar Protection Retry & Lock Release (Buena Vista) ---");
+
+    it("parseProtectionWaitSeconds parses exact luis Bot protection message with mention and emoji", () => {
+        const msg = "《◇》 Este personaje está protegido por @Luis Carrillo 𓆝 durante 7s";
+        assert.strictEqual(parseProtectionWaitSeconds(msg), 7);
+        assert.strictEqual(parseProtectionWaitSeconds("Protegido por @Otro durante 12 s"), 12);
+        assert.strictEqual(parseProtectionWaitSeconds("《◇》 Personaje libre"), null);
+    });
+
+    it("ConfigManager auto-appends protegid[oa] to existing bot_error_regex", () => {
+        const { ConfigManager } = require("../managers/configManager.js");
+        const tmpCfg = path.join(__dirname, `temp_cfg_prot_${Date.now()}.json`);
+        try {
+            fs.writeFileSync(
+                tmpCfg,
+                JSON.stringify({ automation: { bot_error_regex: "error|no pudo|cooldown|espera|ya reclamado" } }),
+                "utf8"
+            );
+            const mgr = new ConfigManager(tmpCfg);
+            assert.strictEqual(/protegid/i.test(mgr.data.automation.bot_error_regex), true);
+        } finally {
+            if (fs.existsSync(tmpCfg)) fs.unlinkSync(tmpCfg);
+        }
+    });
+
+    await itAsync(".prestar schedules automatic retry on 7s protection and releases BOTH char & messageId locks on final rejection so a second .prestar succeeds", async () => {
+        const testGroup = "120363000000000000@g.us";
+        const prevAuto = { ...configMgr.data.automation };
+        const prevGroup = getGroupJid();
+        const sentMessages = [];
+        const rollId = "msg-buena-vista-" + Date.now();
+        try {
+            setGroupJid(testGroup);
+            setMonitorActive(true);
+            if (configMgr?.data?.whatsapp) configMgr.data.whatsapp.send_gap_ms = 0;
+            configMgr.data.automation.enabled = true;
+            configMgr.data.automation.allow_claim = true;
+            configMgr.data.automation.lend_min_valor = 5000;
+            // Simular configuración vieja de producción sin 'protegid[oa]'
+            configMgr.data.automation.bot_error_regex = "error|no pudo|falló|fallo|intent|cooldown|espera|ya reclamado";
+            claimRegistry.lastClaimAt = 0;
+            claimRegistry.unclaimCharacter("Buena Vista", rollId);
+            clearActiveLending();
+
+            setMockSock({
+                sendMessage: async (targetJid, content, opts) => {
+                    sentMessages.push({ targetJid, content, opts });
+                    return { key: { id: "sent-bv-" + Date.now() + Math.random() } };
+                },
+            });
+
+            const quotedRoll = {
+                id: rollId,
+                sender: "34699999999@s.whatsapp.net",
+                text:
+                    "❀ Nombre » Buena Vista\n" +
+                    "⚥ Género » Mujer\n" +
+                    "☆ Valor » 16,500\n" +
+                    "♡ Estado » Libre\n" +
+                    "❖ Fuente » Uma Musume",
+            };
+
+            let reply1 = "";
+            await handleBotCommand(".prestar", async (t) => { reply1 = t; }, false, quotedRoll, null, nonOwnerContext);
+            assert.strictEqual(reply1.includes("PRÉSTAMO DE CLAIM ACTIVADO"), true, `First .prestar failed: ${reply1}`);
+            assert.strictEqual(sentMessages.filter(m => m.content?.text === "#c").length, 1);
+
+            // Respuesta exacta de luis Bot con protección de 7s
+            await processIncomingGroupMessage({
+                key: { id: "msg-prot-7s-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "luis Bot",
+                message: { conversation: "《◇》 Este personaje está protegido por @Luis Carrillo 𓆝 durante 7s" },
+            });
+
+            const retryEvt = claimRegistry.events.find(e => e.type === "lend_retry" && e.details.includes("Buena Vista"));
+            assert.ok(retryEvt, "Expected lend_retry event to be logged for Buena Vista");
+            assert.strictEqual(retryEvt.details.includes("8s"), true, `Expected 8s retry delay, got: ${retryEvt.details}`);
+
+            // Segundo rechazo tras reintento -> debe liberar TANTO nombre como messageId
+            await processIncomingGroupMessage({
+                key: { id: "msg-prot-fail2-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "luis Bot",
+                message: { conversation: "《◇》 Este personaje está protegido por @Luis Carrillo 𓆝 durante 7s" },
+            });
+
+            assert.strictEqual(
+                claimRegistry.hasBeenClaimed(rollId, "buena vista").duplicate,
+                false,
+                "Both character and messageId locks must be released after failed claim"
+            );
+
+            // Repetir .prestar sobre el MISMO mensaje debe funcionar (no falso 'ya fue reclamado')
+            let reply2 = "";
+            await handleBotCommand(".prestar", async (t) => { reply2 = t; }, false, quotedRoll, null, nonOwnerContext);
+            assert.strictEqual(reply2.includes("PRÉSTAMO DE CLAIM ACTIVADO"), true, `Second .prestar failed: ${reply2}`);
+            assert.strictEqual(reply2.includes("ya fue reclamado"), false);
+
+            // Limpiar estado y verificar reintento automático real con 0s (1s timer)
+            await processIncomingGroupMessage({
+                key: { id: "msg-prot-0s-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "luis Bot",
+                message: { conversation: "《◇》 Este personaje está protegido por @Luis Carrillo 𓆝 durante 0s" },
+            });
+            const claimsBeforeRetry = sentMessages.filter(m => m.content?.text === "#c").length;
+            await new Promise(r => setTimeout(r, 1150));
+            const claimsAfterRetry = sentMessages.filter(m => m.content?.text === "#c").length;
+            assert.strictEqual(claimsAfterRetry, claimsBeforeRetry + 1, "Automatic retry must re-send #c after waitSec+1s");
+        } finally {
+            clearActiveLending();
+            claimRegistry.unclaimCharacter("Buena Vista", rollId);
+            configMgr.data.automation = prevAuto;
+            setGroupJid(prevGroup);
+            setMockSock(null);
         }
     });
 

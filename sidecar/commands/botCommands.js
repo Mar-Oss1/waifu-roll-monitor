@@ -1143,10 +1143,14 @@ function createBotCommands({
                         );
                         broadcast({type: "event_logged", event: sentEvt});
                         broadcastStateSummary(`Préstamo: ${claimCmd} enviado por ${rollToClaim.nombre}`);
+                    } else {
+                        claimRegistry.unclaimCharacter(rollToClaim.nombre, rollToClaim.messageId);
+                        setActiveLending(null);
                     }
                 }
             } catch (err) {
                 console.error("[sidecar][lend] Error enviando claim de préstamo:", err.message);
+                claimRegistry.unclaimCharacter(targetRoll.nombre, targetRoll.messageId);
                 setActiveLending(null);
             }
 

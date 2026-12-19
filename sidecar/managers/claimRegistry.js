@@ -158,10 +158,16 @@ class ClaimRegistry {
         return true;
     }
 
-    unclaimCharacter(nombreRaw) {
+    unclaimCharacter(nombreRaw, messageId = null) {
         const norm = normalizeText(nombreRaw);
-        this.claimedCharacters.delete(norm);
-        this.inFlightLocks.delete(`char:${norm}`);
+        if (norm) {
+            this.claimedCharacters.delete(norm);
+            this.inFlightLocks.delete(`char:${norm}`);
+        }
+        if (messageId) {
+            this.claimedMessageIds.delete(messageId);
+            this.inFlightLocks.delete(messageId);
+        }
         this.save();
     }
 

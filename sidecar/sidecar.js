@@ -1017,6 +1017,12 @@ function broadcastStateSummary(statusText = null) {
     });
 }
 
+function parseProtectionWaitSeconds(text) {
+    if (!text || typeof text !== "string") return null;
+    const protMatch = /protegid[oa]\s+por\s+[\s\S]+?\s+durante\s+(\d+)\s*s\b/i.exec(text);
+    return protMatch ? parseInt(protMatch[1], 10) : null;
+}
+
 async function processIncomingGroupMessage(m) {
     const jid = m.key.remoteJid;
     const msgId = m.key.id;
@@ -1502,8 +1508,8 @@ async function processIncomingGroupMessage(m) {
         return;
     }
 
-    // 3) Respuestas de cooldown o error del bot de WhatsApp
-    if (isWaitingReply()) {
+    // 3) Respuestas de cooldown, protección o error del bot de WhatsApp
+    if (isWaitingReply() || pendingLending || pendingAnimeWishlistClaim) {
         const cdSecs = parseRollCooldownSeconds(text);
         if (cdSecs !== null) {
             claimRegistry.nextRollAt = Date.now() + (cdSecs + 3) * 1000;
@@ -1514,11 +1520,13 @@ async function processIncomingGroupMessage(m) {
             broadcastStateSummary(`Cooldown reportado: ${Math.floor(cdSecs / 60)}m ${cdSecs % 60}s`);
             return;
         }
-        if (auto.bot_error_regex && new RegExp(auto.bot_error_regex, "i").test(text)) {
+        const waitSec = parseProtectionWaitSeconds(text);
+        const matchesBotError = Boolean(
+            waitSec !== null || (auto.bot_error_regex && new RegExp(auto.bot_error_regex, "i").test(text))
+        );
+        if (matchesBotError) {
             clearPending();
             if (pendingLending) {
-                const protMatch = /protegido\s+por\s+.+?\s+durante\s+(\d+)\s*s/i.exec(text);
-                const waitSec = protMatch ? parseInt(protMatch[1], 10) : null;
                 if (waitSec !== null && waitSec <= 60 && !pendingLending.retried) {
                     const retryLending = pendingLending;
                     retryLending.retried = true;
@@ -1529,14 +1537,29 @@ async function processIncomingGroupMessage(m) {
                             participant: retryLending.roll.author || undefined,
                         },
                     };
-                    setTimeout(async () => {
+                    if (retryLending.retryTimer) clearTimeout(retryLending.retryTimer);
+                    retryLending.retryTimer = setTimeout(async () => {
                         try {
+                            retryLending.retryTimer = null;
                             if (!connected || !groupJid || pendingLending !== retryLending) return;
                             const claimCmd = configMgr.data.automation.claim_command || "#c";
                             const sent = await throttledSend(groupJid, { text: claimCmd }, { quoted: quoteTarget });
-                            if (sent) setPending(claimCmd);
+                            if (sent) {
+                                setPending(claimCmd);
+                            } else {
+                                pendingLending = null;
+                                if (retryLending.roll?.nombre || retryLending.roll?.messageId) {
+                                    claimRegistry.unclaimCharacter(retryLending.roll.nombre, retryLending.roll.messageId);
+                                }
+                            }
                         } catch (e) {
                             console.error("[sidecar][prestar] Error en reintento:", e.message);
+                            if (pendingLending === retryLending) {
+                                pendingLending = null;
+                                if (retryLending.roll?.nombre || retryLending.roll?.messageId) {
+                                    claimRegistry.unclaimCharacter(retryLending.roll.nombre, retryLending.roll.messageId);
+                                }
+                            }
                         }
                     }, (waitSec + 1) * 1000);
                     const evtRetry = claimRegistry.logEvent("lend_retry", `Reintento programado en ${waitSec + 1}s para ${retryLending.roll.nombre}`);
@@ -1544,8 +1567,11 @@ async function processIncomingGroupMessage(m) {
                     return;
                 }
                 const failedLending = pendingLending;
+                if (failedLending.retryTimer) clearTimeout(failedLending.retryTimer);
                 pendingLending = null;
-                if (failedLending.roll?.nombre) claimRegistry.unclaimCharacter(failedLending.roll.nombre);
+                if (failedLending.roll?.nombre || failedLending.roll?.messageId) {
+                    claimRegistry.unclaimCharacter(failedLending.roll.nombre, failedLending.roll.messageId);
+                }
                 throttledSend(groupJid, {
                     text: formatClaimNotice({
                         emoji: "⚠️",
@@ -1561,7 +1587,9 @@ async function processIncomingGroupMessage(m) {
             if (pendingAnimeWishlistClaim) {
                 const failedClaim = pendingAnimeWishlistClaim;
                 pendingAnimeWishlistClaim = null;
-                if (failedClaim.roll?.nombre) claimRegistry.unclaimCharacter(failedClaim.roll.nombre);
+                if (failedClaim.roll?.nombre || failedClaim.roll?.messageId) {
+                    claimRegistry.unclaimCharacter(failedClaim.roll.nombre, failedClaim.roll.messageId);
+                }
             }
             const evt = claimRegistry.logEvent("bot_error", text.slice(0, 140));
             broadcast({type: "event_logged", event: evt});
@@ -2565,6 +2593,7 @@ module.exports = {
     classifyGender,
     isRollStateClaimed,
     parseRollText,
+    parseProtectionWaitSeconds,
     parseHaremText,
     parseCharacterList,
     parseValueToken,
