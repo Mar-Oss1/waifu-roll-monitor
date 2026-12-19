@@ -8,6 +8,12 @@ const {
     parseRollText,
     parseCharacterList,
 } = require("../parsers/rollParsers.js");
+const {
+    formatQueueMessage,
+    formatQueueStopped,
+    formatQueueStatus,
+    formatNotice,
+} = require("../utils/formatMessage.js");
 
 function createBotCommands({
     configMgr,
@@ -652,17 +658,30 @@ function createBotCommands({
                 setLastWinfoSentAt(0);
                 broadcast({ type: "harem_cleared" });
                 broadcastStateSummary(`🛑 Cola de ${cmdLabel} vaciada`);
-                await replyFn(`🛑 *Harem:* Cola de comandos ${cmdLabel} detenida (${prev} comandos cancelados).`);
+                await replyFn(formatQueueStopped({ cmdLabel, canceledCount: prev }));
                 return true;
             }
 
             if (["status", "estado", "st"].includes(subCmd)) {
-                await replyFn(`📊 *Estado Harem (${cmdLabel}):*\n• En cola restante: ${getHaremQueue().length}\n• Enviados en esta tanda: ${getHaremSentCount()}\n• Intervalo: ${(configMgr.data.whatsapp.wimage_interval_sec || 3.5)}s (±${(configMgr.data.whatsapp.wimage_jitter_sec || 0.4)}s)`);
+                await replyFn(formatQueueStatus({
+                    cmdLabel,
+                    remaining: getHaremQueue().length,
+                    sentCount: getHaremSentCount(),
+                    intervalSec: configMgr.data.whatsapp.wimage_interval_sec || 3.5,
+                    jitterSec: configMgr.data.whatsapp.wimage_jitter_sec || 0.4,
+                }));
                 return true;
             }
 
             if (getHaremQueue().length > 0) {
-                await replyFn(`⚠️ *Cola en curso:* Ya se están procesando personajes (${getHaremQueue().length} restantes).\nUsa *.w stop* o *.wi stop* si deseas cancelarla.`);
+                await replyFn(formatNotice({
+                    emoji: "⚠️",
+                    title: "COLA EN CURSO",
+                    lines: [
+                        `Ya se están procesando personajes (\`${getHaremQueue().length}\` restantes).`,
+                        "Usa `.w stop` o `.wi stop` si deseas cancelarla.",
+                    ],
+                }));
                 return true;
             }
 
@@ -682,7 +701,14 @@ function createBotCommands({
             }
 
             if (!haremText) {
-                await replyFn(`⚠️ *${cmdLabel.toUpperCase()}:* No se detectó ninguna lista de harem o ficha de anime.\n💡 Responde directamente al mensaje citándolo con *.w* o *.winfo* (ej: *.w 15k 19k*).`);
+                await replyFn(formatNotice({
+                    emoji: "⚠️",
+                    title: `${cmdLabel.toUpperCase()} • SIN LISTA`,
+                    lines: [
+                        "No se detectó ninguna lista de harem o ficha de anime.",
+                        "Responde al mensaje citándolo con `.w` o `.winfo` (ej: `.w 15k 19k`).",
+                    ],
+                }));
                 return true;
             }
 
@@ -726,11 +752,20 @@ function createBotCommands({
             }
 
             if (characters.length === 0) {
-                await replyFn(`⚠️ *${cmdLabel.toUpperCase()}:* No se encontraron personajes válidos en el mensaje citado${rangeDesc}.`);
+                await replyFn(formatNotice({
+                    emoji: "⚠️",
+                    title: `${cmdLabel.toUpperCase()} • SIN RESULTADOS`,
+                    lines: [`No se encontraron personajes válidos en el mensaje citado${rangeDesc}.`],
+                }));
                 return true;
             }
 
-            await replyFn(`⏳ *En 3 segundos comenzamos el procesamiento de ${cmdPrefix}* (${characters.length} personajes detectados${rangeDesc})...`);
+            await replyFn(formatQueueMessage({
+                cmdAlias: isWinfo ? ".wi" : ".w",
+                cmdPrefix,
+                count: characters.length,
+                rangeDesc,
+            }));
 
             await sleep(3000);
 

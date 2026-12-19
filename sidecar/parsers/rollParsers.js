@@ -62,12 +62,13 @@ function parseRollText(text, msgId = "", author = "") {
 function parseCharacterList(texto, options = {}) {
     if (!texto || typeof texto !== "string") return [];
 
-    // Ignorar por completo alertas de radar, notificaciones de trade o alertas de wishlist
+    // Ignorar por completo alertas de radar, notificaciones de trade, alertas de wishlist o mensajes propios del bot
     if (
         /¡?RADAR:\s*OPORTUNIDAD/i.test(texto) ||
         /solicitud\s+de\s+intercambio/i.test(texto) ||
         /¡?Intercambio\s+(?:aceptado|rechazado)!?/i.test(texto) ||
-        /¡?ALERTA\s*DE\s*(?:ANIME\s*)?WISHLIST!/i.test(texto)
+        /¡?ALERTA\s*DE\s*(?:ANIME\s*)?WISHLIST!/i.test(texto) ||
+        /^\s*╭─\s/m.test(texto)
     ) {
         return [];
     }

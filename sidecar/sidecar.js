@@ -141,6 +141,11 @@ const {
     parseRollCooldownSeconds,
     parseGinfoResponse,
 } = require("./parsers/rollParsers.js");
+const {
+    formatEventOwn,
+    formatEventForeign,
+    formatClaimNotice,
+} = require("./utils/formatMessage.js");
 
 // ─────────────────────────────────────────────
 // 3-5. CONFIGURACIÓN Y MANAGERS DE DATOS (MODULARIZADOS)
@@ -1542,7 +1547,14 @@ async function processIncomingGroupMessage(m) {
                 pendingLending = null;
                 if (failedLending.roll?.nombre) claimRegistry.unclaimCharacter(failedLending.roll.nombre);
                 throttledSend(groupJid, {
-                    text: `⚠️ @${failedLending.requester.number} El préstamo de *${failedLending.roll.nombre}* no se pudo completar (${text.slice(0, 100)}).`,
+                    text: formatClaimNotice({
+                        emoji: "⚠️",
+                        title: "PRÉSTAMO • ERROR",
+                        nombre: failedLending.roll.nombre,
+                        valor: failedLending.roll.valor ?? null,
+                        evento: failedLending.roll.evento || null,
+                        detalle: `@${failedLending.requester.number} · ${text.slice(0, 100)}`,
+                    }),
                     mentions: [failedLending.requester.jid]
                 }).catch(() => null);
             }
@@ -1827,7 +1839,16 @@ async function processIncomingGroupMessage(m) {
             );
             broadcast({ type: "event_logged", event: evt });
             broadcastStateSummary(`Espera cortesía (${courtesyDelaySec}s): ${parsedRoll.nombre}`);
-            console.log(`[sidecar][${isEventPriority ? "evento" : "anime_wishlist"}] ⏳ Roll ajeno (${isEventPriority ? `Evento: ${parsedRoll.evento}` : "anime wishlist"}): '${parsedRoll.nombre}' (${parsedRoll.fuente}). Candado síncrono adquirido. Esperando ${courtesyDelaySec}s de cortesía.`);
+            if (isEventPriority) {
+                console.log(formatEventForeign({
+                    nombre: parsedRoll.nombre,
+                    valor: parsedRoll.valor,
+                    evento: parsedRoll.evento,
+                    delaySec: courtesyDelaySec,
+                }));
+            } else {
+                console.log(`[sidecar][anime_wishlist] ⏳ Roll ajeno (anime wishlist): '${parsedRoll.nombre}' (${parsedRoll.fuente}). Candado síncrono adquirido. Esperando ${courtesyDelaySec}s de cortesía.`);
+            }
         } else {
             const evt = claimRegistry.logEvent("dry_run", `Habría programado reclamo de cortesía (${courtesyDelaySec}s) para ${parsedRoll.nombre} (${isEventPriority ? `Evento: ${parsedRoll.evento}` : parsedRoll.fuente})`);
             broadcast({ type: "event_logged", event: evt });
@@ -1852,6 +1873,14 @@ async function processIncomingGroupMessage(m) {
                     "claim_sent",
                     `${auto.claim_command} enviado por ${parsedRoll.nombre} (${parsedRoll.fuente})`
                 );
+                if (claimEventsEnabled && parsedRoll.evento) {
+                    console.log(formatEventOwn({
+                        nombre: parsedRoll.nombre,
+                        valor: parsedRoll.valor,
+                        evento: parsedRoll.evento,
+                        claimCmd: auto.claim_command || "#c",
+                    }));
+                }
                 broadcast({type: "event_logged", event: evt, claimedChar: parsedRoll.nombreNorm});
                 broadcastStateSummary(`${auto.claim_command} enviado por ${parsedRoll.nombre}`);
             }

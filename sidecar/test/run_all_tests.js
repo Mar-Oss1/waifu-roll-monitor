@@ -3281,6 +3281,81 @@ async function itAsync(name, fn) {
         }
     });
 
+    // -------------------------------------------------------------
+    // TEST SUITE 28: Visual Message Formatter (formatMessage.js)
+    // -------------------------------------------------------------
+    console.log("\n--- 28. Visual Message Formatter (formatMessage.js) ---");
+
+    it("formatMessage outputs hybrid RPG/Gamer templates without 'Nombre »', 'Valor »', 'Evento »' or closing borders", () => {
+        const fmt = require("../utils/formatMessage.js");
+
+        const ownEvt = fmt.formatEventOwn({
+            nombre: "Aqua (Navidad 2026)",
+            valor: 19930,
+            evento: "Navidad 2026",
+            claimCmd: "#c",
+        });
+        const foreignEvt = fmt.formatEventForeign({
+            nombre: "Albedo (Navidad 2026)",
+            valor: 19930,
+            evento: "Navidad 2026",
+            delaySec: 31,
+        });
+        const queueW = fmt.formatQueueMessage({
+            cmdAlias: ".w",
+            cmdPrefix: "#wimage",
+            count: 3,
+            rangeDesc: " con valor >= 15,000",
+        });
+        const queueStop = fmt.formatQueueStopped({ cmdLabel: "wimage", canceledCount: 4 });
+        const queueStatus = fmt.formatQueueStatus({ cmdLabel: "winfo", remaining: 2, sentCount: 5, intervalSec: 3.5, jitterSec: 0.4 });
+        const notice = fmt.formatNotice({
+            emoji: "⚠️",
+            title: "WIMAGE • ERROR",
+            lines: ["No se encontraron personajes válidos en el mensaje citado."],
+        });
+        const claimNotice = fmt.formatClaimNotice({
+            emoji: "⚠️",
+            title: "PRÉSTAMO • ERROR",
+            nombre: "Rem",
+            valor: 18500,
+            evento: "Navidad 2026",
+            detalle: "No se pudo completar",
+        });
+
+        const allMsgs = [ownEvt, foreignEvt, queueW, queueStop, queueStatus, notice, claimNotice];
+
+        // Datos clave presentes
+        assert.strictEqual(ownEvt.includes("╭─ ❄️ *EVENTO • PROPIO* ──"), true);
+        assert.strictEqual(ownEvt.includes("Aqua (Navidad 2026)"), true);
+        assert.strictEqual(ownEvt.includes("`19930`"), true);
+        assert.strictEqual(ownEvt.includes("Edic.: Navidad 2026"), true);
+        assert.strictEqual(ownEvt.includes("INMEDIATO"), true);
+        assert.strictEqual(ownEvt.includes("`#c Aqua (Navidad 2026)`"), true);
+
+        assert.strictEqual(foreignEvt.includes("╭─ ⏳ *EVENTO • AJENO* ──"), true);
+        assert.strictEqual(foreignEvt.includes("Albedo (Navidad 2026)"), true);
+        assert.strictEqual(foreignEvt.includes("Edic.: Navidad 2026"), true);
+        assert.strictEqual(foreignEvt.includes("`31s`"), true);
+        assert.strictEqual(foreignEvt.includes("anti-robo"), true);
+        assert.strictEqual(foreignEvt.includes("████"), true);
+
+        assert.strictEqual(queueW.includes("╭─ 🎯 *COLA `.w`* ──"), true);
+        assert.strictEqual(queueW.includes("`#wimage`"), true);
+        assert.strictEqual(queueW.includes("(`3` pj)"), true);
+
+        // Reglas estrictas de seguridad visual y de parseo
+        for (const msg of allMsgs) {
+            assert.strictEqual(/Nombre\s*»/i.test(msg), false, `Forbidden 'Nombre »' in: ${msg}`);
+            assert.strictEqual(/Valor\s*»/i.test(msg), false, `Forbidden 'Valor »' in: ${msg}`);
+            assert.strictEqual(/Evento\s*»/i.test(msg), false, `Forbidden 'Evento »' in: ${msg}`);
+            assert.strictEqual(msg.includes("─╮"), false, `Forbidden closing border '─╮' in: ${msg}`);
+            assert.strictEqual(msg.includes("╰─"), false, `Forbidden closing border '╰─' in: ${msg}`);
+            assert.strictEqual(parseRollText(msg), null, `parseRollText must return null for formatted msg: ${msg}`);
+            assert.strictEqual(parseCharacterList(msg).length, 0, `parseCharacterList must return [] for formatted msg: ${msg}`);
+        }
+    });
+
     console.log("\n=========================================");
     console.log(`FINAL RESULTS: ${passed}/${total} TESTS PASSED`);
     console.log("=========================================\n");
