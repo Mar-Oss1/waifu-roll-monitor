@@ -2887,6 +2887,75 @@ async function itAsync(name, fn) {
         }
     });
 
+    // -------------------------------------------------------------
+    // TEST SUITE 27: Event Characters Priority Claim (claim_events)
+    // -------------------------------------------------------------
+    console.log("\n--- 27. Event Characters Priority Claim (claim_events) ---");
+
+    it("parseRollText extracts 'evento' with emoji, without emoji, case-insensitive, and returns null on normal rolls", () => {
+        const withEmoji =
+            "❀ Nombre » Aqua (Navidad 2026)\n" +
+            "⚥ Género » Mujer\n" +
+            "☆ Valor » 19930\n" +
+            "♡ Estado » Libre\n" +
+            "❖ Fuente » Kono Subarashii Sekai ni Shukufuku wo!\n" +
+            "❄️ Evento » Navidad 2026";
+        const p1 = parseRollText(withEmoji, "evt_1", "WaifuBot");
+        assert.strictEqual(p1.evento, "Navidad 2026");
+
+        const withoutEmoji =
+            "❀ Nombre » Rem (Verano 2027)\n" +
+            "⚥ Género » Mujer\n" +
+            "☆ Valor » 1200\n" +
+            "♡ Estado » Libre\n" +
+            "❖ Fuente » Re:Zero\n" +
+            "Evento » Verano 2027";
+        const p2 = parseRollText(withoutEmoji, "evt_2", "WaifuBot");
+        assert.strictEqual(p2.evento, "Verano 2027");
+
+        const lowerCase =
+            "❀ Nombre » Megumin (Año Nuevo)\n" +
+            "⚥ Género » Mujer\n" +
+            "☆ Valor » 500\n" +
+            "♡ Estado » Libre\n" +
+            "❖ Fuente » Konosuba\n" +
+            "🎄 evento » *Año Nuevo 2027*";
+        const p3 = parseRollText(lowerCase, "evt_3", "WaifuBot");
+        assert.strictEqual(p3.evento, "Año Nuevo 2027");
+
+        const normalRoll =
+            "❀ Nombre » Irene\n" +
+            "⚥ Género » Mujer\n" +
+            "☆ Valor » 6495\n" +
+            "♡ Estado » Libre\n" +
+            "❖ Fuente » Arknights";
+        const p4 = parseRollText(normalRoll, "evt_4", "WaifuBot");
+        assert.strictEqual(p4.evento, null);
+    });
+
+    it("parseCharacterList keeps returning [] for cards with 'Evento »'", () => {
+        const eventCard =
+            "❀ Nombre » Aqua (Navidad 2026)\n" +
+            "⚥ Género » Mujer\n" +
+            "☆ Valor » 19930\n" +
+            "♡ Estado » Libre\n" +
+            "❖ Fuente » Kono Subarashii Sekai ni Shukufuku wo!\n" +
+            "❄️ Evento » Navidad 2026";
+        assert.strictEqual(parseCharacterList(eventCard).length, 0);
+    });
+
+    it("ConfigManager falls back to automation.claim_events === true when missing in bot_config.json", () => {
+        const { ConfigManager } = require("../managers/configManager.js");
+        const tmpCfg = path.join(__dirname, `temp_cfg_events_${Date.now()}.json`);
+        try {
+            fs.writeFileSync(tmpCfg, JSON.stringify({ automation: { allow_claim: true } }), "utf8");
+            const mgr = new ConfigManager(tmpCfg);
+            assert.strictEqual(mgr.data.automation.claim_events, true);
+        } finally {
+            if (fs.existsSync(tmpCfg)) fs.unlinkSync(tmpCfg);
+        }
+    });
+
     console.log("\n=========================================");
     console.log(`FINAL RESULTS: ${passed}/${total} TESTS PASSED`);
     console.log("=========================================\n");

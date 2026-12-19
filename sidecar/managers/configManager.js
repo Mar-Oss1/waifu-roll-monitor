@@ -26,6 +26,7 @@ const DEFAULT_CONFIG = {
         allow_roll_send: true,
         allow_claim: true,
         allow_claim_foreign: false,
+        claim_events: true,
         roll_command: "#rw",
         claim_command: "#c",
         wimage_command: "#wimage",

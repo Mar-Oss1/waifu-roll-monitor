@@ -53,6 +53,7 @@ function parseRollText(text, msgId = "", author = "") {
         estado: fields.estado,
         fuente: fields.fuente,
         fuenteNorm: normalizeText(fields.fuente),
+        evento: fields.evento || null,
         rawText: text.trim(),
     };
 }

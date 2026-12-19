@@ -25,6 +25,8 @@ const KEY_ALIASES = {
     origen: "fuente",
     anime: "fuente",
     serie: "fuente",
+    evento: "evento",
+    event: "evento",
 };
 
 // Reconocimiento estricto de género
