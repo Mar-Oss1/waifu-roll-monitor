@@ -1,0 +1,36 @@
+# Plan de Implementación: Soporte de reclamo prioritario para personajes de Evento (`claim_events`)
+
+## Fase 1: Parser de `evento` y configuración con fallback seguro
+- [ ] Task: Escribir pruebas fallidas (Red) para `parseRollText`, `parseCharacterList` y `ConfigManager` en `sidecar/test/run_all_tests.js`
+  - [ ] Verificar que `parseRollText` extrae `evento` con emoji (`❄️ Evento » Navidad 2026`), sin emoji (`Evento » Verano 2027`), case-insensitive y devuelve `null` en rolls normales.
+  - [ ] Verificar que `parseCharacterList` sigue devolviendo `[]` en tarjetas con `Evento »`.
+  - [ ] Verificar que `ConfigManager` aplica fallback `automation.claim_events === true` cuando la clave no existe en `bot_config.json`.
+- [ ] Task: Implementar extracción de `evento` en `sidecar/utils/text.js` y `sidecar/parsers/rollParsers.js`, y `claim_events: true` en `sidecar/managers/configManager.js` y `data/bot_config.example.json` (Green)
+  - [ ] Añadir alias `evento` y `event` en `KEY_ALIASES` (`sidecar/utils/text.js`).
+  - [ ] Devolver `evento: fields.evento || null` en `parseRollText` sin afectar `parseCharacterList` ni `isRwRollResponse`.
+  - [ ] Añadir `claim_events: true` en `DEFAULT_CONFIG.automation` (`sidecar/managers/configManager.js`) y en la plantilla `data/bot_config.example.json`.
+  - [ ] Ejecutar `node sidecar/test/run_all_tests.js` y confirmar paso al 100%.
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+
+## Fase 2: Motor de decisión (`claimEngine.js`) y flujo diferido (`sidecar.js`)
+- [ ] Task: Escribir pruebas fallidas (Red) para `evaluateClaimDecision` y `processIncomingGroupMessage` en `sidecar/test/run_all_tests.js`
+  - [ ] `evaluateClaimDecision` con `claim_events: true` prioriza rolls de evento de cualquier género y valor bajo, omitiendo `filters.*` (`code: "EVENT_PRIORITY_CLAIM"`, motivo `Evento: <evento>`).
+  - [ ] `evaluateClaimDecision` con `claim_events: false` evalúa el roll de evento con reglas normales de género/valor/filtros.
+  - [ ] `processIncomingGroupMessage` reclama inmediatamente un roll **propio** de evento con `claim_events: true`.
+  - [ ] `processIncomingGroupMessage` entra en ventana diferida (`anime_wishlist_claim_delay_sec`, 31s por defecto) para un roll **ajeno** de evento aun con `allow_claim_foreign: false`, adquiere candado síncrono y cancela si otro jugador reclama antes.
+  - [ ] `processIncomingGroupMessage` **no** reclama rolls de evento (ni propios ni ajenos) cuando `allow_claim: false`.
+- [ ] Task: Implementar prioridad de evento en `sidecar/engines/claimEngine.js` y flujo propio/ajeno en `sidecar/sidecar.js` (Green)
+  - [ ] Añadir regla prioritaria de evento en `evaluateClaimDecision` tras validar estado reclamado, duplicados y cooldowns de regla.
+  - [ ] En `sidecar/sidecar.js`, reutilizar la cola diferida de cortesía (`anime_wishlist_claim_delay_sec`, `claimRegistry.acquireLockAndMark`, `activeAnimeWishlistClaims`) para rolls ajenos de evento cuando `claim_events === true && auto.enabled && auto.allow_claim`, respetando `claimCdRem > courtesyDelaySec` y manteniendo `allow_claim: false` como apagado general.
+  - [ ] Registrar código `EVENT_PRIORITY_CLAIM` y motivo claro (`Evento: <nombre>`) en logs y broadcast del Dashboard.
+  - [ ] Ejecutar `node sidecar/test/run_all_tests.js` y confirmar paso al 100%.
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
+
+## Fase 3: Toggle en Dashboard Web y cierre para despliegue
+- [ ] Task: Agregar toggle `claim_events` en `sidecar/dashboard.html`
+  - [ ] Añadir interruptor `c_claim_events` en el bloque de automatización junto a `allow_claim_foreign` y `skip_roll_if_claim_cooldown`.
+  - [ ] Sincronizar lectura (`a.claim_events !== false`) y guardado (`automation.claim_events`) en el JS del Dashboard.
+  - [ ] Validar sintaxis y consistencia de `sidecar/dashboard.html`, y ejecutar `node sidecar/test/run_all_tests.js`.
+- [ ] Task: Preparar comandos de despliegue para aprobación manual
+  - [ ] Presentar comandos `scp` únicamente para los archivos modificados en `sidecar/` (`utils/text.js`, `parsers/rollParsers.js`, `managers/configManager.js`, `engines/claimEngine.js`, `sidecar.js`, `dashboard.html`) y `pm2 restart waifu-bot` sin tocar `data/` ni `sidecar/auth/`.
+- [ ] Task: Phase Verification & Checkpoint (Refer to `workflow.md`)
