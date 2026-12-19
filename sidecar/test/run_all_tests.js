@@ -19,6 +19,7 @@ const {
     parseValueToken,
     parseRangeArgs,
     parseCharacterList,
+    parseRollText,
     parseTradeProposalFromText,
     parseWinfoResponse,
     formatTimeAgo,
@@ -1670,6 +1671,33 @@ async function itAsync(name, fn) {
         // Message text is winfo or ginfo
         const winfoText = "🌸 Nombre » *Armin Arlert*\n❖ Serie » *Attack on Titan*\n✰ Valor » *1,500*\n⚥ Género » *Masculino*\n♡ Estado » *Reclamado por Eren*";
         assert.strictEqual(isRwRollResponse(null, winfoText), false, "Unquoted message with no active roll must be rejected");
+    });
+
+    it("isRwRollResponse and parseRollText accept event rolls with '❄️ Evento »' line (Aqua Navidad 2026)", () => {
+        const aquaEventRoll =
+            "❀ Nombre » Aqua (Navidad 2026)\n" +
+            "⚥ Género » Mujer\n" +
+            "☆ Valor » 19930\n" +
+            "♡ Estado » Libre\n" +
+            "❖ Fuente » Kono Subarashii Sekai ni Shukufuku wo!\n" +
+            "❄️ Evento » Navidad 2026";
+
+        const parsed = parseRollText(aquaEventRoll, "msg-aqua-nav-2026", "WaifuBot");
+        assert.ok(parsed, "Aqua (Navidad 2026) roll must be parsed successfully");
+        assert.strictEqual(parsed.nombre, "Aqua (Navidad 2026)");
+        assert.strictEqual(parsed.genero, "Mujer");
+        assert.strictEqual(parsed.valor, 19930);
+        assert.strictEqual(parsed.estado, "Libre");
+        assert.strictEqual(parsed.fuente, "Kono Subarashii Sekai ni Shukufuku wo!");
+
+        const asList = parseCharacterList(aquaEventRoll);
+        assert.strictEqual(asList.length, 0, "Event roll metadata (Valor/Evento) must not be parsed as character list items");
+
+        assert.strictEqual(
+            isRwRollResponse({ text: "#rw" }, aquaEventRoll),
+            true,
+            "Aqua (Navidad 2026) event roll replying to #rw must be accepted by isRwRollResponse"
+        );
     });
 
     await itAsync("processIncomingGroupMessage suppresses wishlist alerts for #wimage and #ginfo responses", async () => {

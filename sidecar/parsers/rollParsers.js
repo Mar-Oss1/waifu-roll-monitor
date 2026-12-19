@@ -164,7 +164,7 @@ function parseCharacterList(texto, options = {}) {
         // '❏ Libres » 4', 'Total » 10 personajes', '❀ Total: 3 waifus', 'Página: 1/1', 'Estado: ...', etc.
         const strippedHead = linea.replace(/^[^\p{L}\p{N}]+/u, "").trim();
         const cleanHead = strippedHead.replace(/^(?:\[[^\]]*\]|\([^\)]*\))\s*/, "");
-        const metaKeyPattern = /^(?:lista(?:\s+de\s+[^\n»:=–—\-]+)?|nombre|personajes?|name|characters?|pjs?|serie|series|anime|fuente|source|origen|total(?:es)?|p[aá]g(?:ina)?s?|pages?|rango|range|waifus?|husbandos?|fichas?|harem|reclamados?|reclamadas?|claimed|libres?|disponibles?|free|deseados?|deseadas?|wishlist|g[eé]neros?|estado|estreno|tipo|categor[ií]a|autor|estudio)\b/iu;
+        const metaKeyPattern = /^(?:lista(?:\s+de\s+[^\n»:=–—\-]+)?|nombre|personajes?|name|characters?|pjs?|serie|series|anime|fuente|source|origen|total(?:es)?|p[aá]g(?:ina)?s?|pages?|rango|range|waifus?|husbandos?|fichas?|harem|reclamados?|reclamadas?|claimed|libres?|disponibles?|free|deseados?|deseadas?|wishlist|g[eé]neros?|estado|valor|value|evento|event|estreno|tipo|categor[ií]a|autor|estudio)\b/iu;
         const metaKeyMatch = metaKeyPattern.exec(cleanHead);
         if (metaKeyMatch) {
             const key = metaKeyMatch[0].toLowerCase();
@@ -253,7 +253,7 @@ function parseCharacterList(texto, options = {}) {
 
         // Si el nombre resultante sigue siendo un encabezado o metadato conocido, ignorar
         const cleanNameHead = rawName.replace(/^[^\p{L}\p{N}]+/u, "").trim();
-        if (/^(?:lista(?:\s+de\s+[^\n»:=–—\-]+)?|nombre|personajes?|name|characters?|pjs?|serie|series|anime|fuente|source|origen|total(?:es)?|p[aá]g(?:ina)?s?|pages?|rango|range|waifus?|husbandos?|fichas?|harem|reclamados?|reclamadas?|claimed|libres?|disponibles?|free|deseados?|deseadas?|wishlist|g[eé]neros?|estado|estreno|tipo|categor[ií]a|autor|estudio)\b/iu.test(cleanNameHead)) {
+        if (/^(?:lista(?:\s+de\s+[^\n»:=–—\-]+)?|nombre|personajes?|name|characters?|pjs?|serie|series|anime|fuente|source|origen|total(?:es)?|p[aá]g(?:ina)?s?|pages?|rango|range|waifus?|husbandos?|fichas?|harem|reclamados?|reclamadas?|claimed|libres?|disponibles?|free|deseados?|deseadas?|wishlist|g[eé]neros?|estado|valor|value|evento|event|estreno|tipo|categor[ií]a|autor|estudio)\b/iu.test(cleanNameHead)) {
             continue;
         }
 

@@ -24,3 +24,6 @@ sidecar/test/temp_*.json
 
 # Configuración de IDE
 .idea/
+
+# Diagnóstico temporal de Azure
+tmp_azure_diag/
