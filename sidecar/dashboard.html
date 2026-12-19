@@ -483,6 +483,14 @@
                 </label>
 
                 <label class="flex items-center justify-between gap-md cursor-pointer">
+                  <span class="font-body text-body-md text-on-surface">Priorizar personajes de Evento (<code class="font-mono text-mono-sm text-on-surface-variant">claim_events</code>)</span>
+                  <span class="relative inline-flex items-center">
+                    <input type="checkbox" id="c_claim_events" class="sr-only peer" />
+                    <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                  </span>
+                </label>
+
+                <label class="flex items-center justify-between gap-md cursor-pointer">
                   <span class="font-body text-body-md text-on-surface">Pausar #rw si #c está en cooldown (<code class="font-mono text-mono-sm text-on-surface-variant">skip_roll_if_claim_cooldown</code>)</span>
                   <span class="relative inline-flex items-center">
                     <input type="checkbox" id="c_skip_roll_cd" class="sr-only peer" />
@@ -1173,6 +1181,7 @@
     document.getElementById("c_allow_roll_send").checked = !!a.allow_roll_send;
     document.getElementById("c_allow_claim").checked = !!a.allow_claim;
     document.getElementById("c_allow_claim_foreign").checked = !!a.allow_claim_foreign;
+    document.getElementById("c_claim_events").checked = a.claim_events !== false;
     document.getElementById("c_skip_roll_cd").checked = !!a.skip_roll_if_claim_cooldown;
     document.getElementById("c_roll_cmd").value = a.roll_command || "#rw";
     document.getElementById("c_claim_cmd").value = a.claim_command || "#c";
@@ -1218,6 +1227,7 @@
         allow_roll_send: document.getElementById("c_allow_roll_send").checked,
         allow_claim: document.getElementById("c_allow_claim").checked,
         allow_claim_foreign: document.getElementById("c_allow_claim_foreign").checked,
+        claim_events: document.getElementById("c_claim_events").checked,
         skip_roll_if_claim_cooldown: document.getElementById("c_skip_roll_cd").checked,
         roll_command: document.getElementById("c_roll_cmd").value.trim(),
         claim_command: document.getElementById("c_claim_cmd").value.trim(),
