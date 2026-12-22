@@ -3721,6 +3721,67 @@ async function itAsync(name, fn) {
         );
     });
 
+    await it("sidecar integration: runEconomyTick dispatches #w during active claimCooldown (not blocked by skip_roll_if_claim_cooldown) and defers when Gacha claim is pending", async () => {
+        const { economyEngine, runEconomyTick } = require("../sidecar.js");
+        const prevGroup = getGroupJid();
+        const prevEco = JSON.parse(JSON.stringify(configMgr.data.economy || {}));
+        const prevAuto = JSON.parse(JSON.stringify(configMgr.data.automation || {}));
+        const prevClaimCd = claimRegistry.claimCooldownUntil;
+        const sentMessages = [];
+        const testGroup = "120363000000088888@g.us";
+        setGroupJid(testGroup);
+        setMonitorActive(true);
+        setMockSock({
+            user: { id: "5215500000000@s.whatsapp.net" },
+            sendMessage: async (jid, content) => {
+                sentMessages.push({ jid, content });
+                return { key: { id: "eco-msg-" + Date.now() + "-" + sentMessages.length } };
+            },
+        });
+        try {
+            configMgr.data.automation = {
+                ...configMgr.data.automation,
+                enabled: true,
+                dry_run: false,
+                skip_roll_if_claim_cooldown: true,
+            };
+            configMgr.data.economy = {
+                enabled: true,
+                auto_daily: false,
+                auto_work: true,
+                auto_crime: false,
+                auto_slut: false,
+                auto_deposit: false,
+                deposit_interval_min: 60,
+                auto_buy_rw_reset: false,
+                buy_rw_reset_interval_min: 240,
+            };
+            // Simular cooldown de #c activo (30 minutos) y #w listo
+            claimRegistry.claimCooldownUntil = Date.now() + 30 * 60_000;
+            economyEngine.nextAllowedAt["#w"] = 0;
+            economyEngine.lastAnySentAt = 0;
+
+            const t0 = Date.now() + 10_000;
+            const sentCmd = await runEconomyTick(t0);
+            assert.strictEqual(sentCmd, "#w", "Expected #w to be dispatched even with active claimCooldown and skip_roll_if_claim_cooldown=true");
+            assert.strictEqual(sentMessages.some((m) => m.content?.text === "#w"), true);
+
+            // Con reclamo diferido de Gacha activo -> NO debe despachar economía
+            economyEngine.nextAllowedAt["#w"] = 0;
+            economyEngine.lastAnySentAt = 0;
+            activeAnimeWishlistClaims.set("test-gacha-char", { timer: null, roll: { nombre: "Test" } });
+            const blockedCmd = await runEconomyTick(t0 + 5_000);
+            assert.strictEqual(blockedCmd, null, "Economy must defer while a Gacha wishlist/event claim is pending");
+        } finally {
+            activeAnimeWishlistClaims.delete("test-gacha-char");
+            claimRegistry.claimCooldownUntil = prevClaimCd;
+            configMgr.data.economy = prevEco;
+            configMgr.data.automation = prevAuto;
+            setGroupJid(prevGroup);
+            setMockSock(null);
+        }
+    });
+
     console.log("\n=========================================");
     console.log(`FINAL RESULTS: ${passed}/${total} TESTS PASSED`);
     console.log("=========================================\n");

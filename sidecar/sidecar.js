@@ -1934,8 +1934,37 @@ async function processIncomingGroupMessage(m) {
 }
 
 // ─────────────────────────────────────────────
-// 10. TIMERS AUTÓNOMOS (#GINFO, #RW, CANARIO Y COLA HAREM)
+// 10. TIMERS AUTÓNOMOS (#GINFO, #RW, CANARIO, ECONOMÍA Y COLA HAREM)
 // ─────────────────────────────────────────────
+async function runEconomyTick(nowMs = Date.now()) {
+    if (!connected || !groupJid || !monitorActive) return null;
+    const ecoCfg = configMgr.data.economy;
+    if (!ecoCfg || ecoCfg.enabled !== true) return null;
+    if (configMgr.data.automation?.dry_run) return null;
+
+    const hasPendingGachaWork =
+        isWaitingReply() ||
+        Boolean(activeLending) ||
+        Boolean(activeAnimeWishlistClaim) ||
+        activeAnimeWishlistClaims.size > 0;
+    const ecoCmd = economyEngine.getNextEconomyCommand(
+        ecoCfg,
+        nowMs,
+        hasPendingGachaWork,
+        { rwCooldownActive: getNextRollRemainingSec() > 0 }
+    );
+    if (!ecoCmd) return null;
+
+    const sent = await throttledSend(groupJid, {text: ecoCmd});
+    if (sent) {
+        economyEngine.markCommandSent(ecoCmd, nowMs, ecoCfg);
+        console.log(`[sidecar][economia] Enviado: ${ecoCmd}`);
+        broadcastStateSummary(`Economía enviado: ${ecoCmd}`);
+        return ecoCmd;
+    }
+    return null;
+}
+
 function startAutonomousLoops() {
     // Loop principal cada 1.5s para #ginfo, #rw y Canario
     setInterval(async () => {
@@ -1999,32 +2028,12 @@ function startAutonomousLoops() {
             broadcast({type: "event_logged", event: evt});
             broadcastStateSummary("⚠️ Sin respuesta tras #rw en 40s");
         }
-
-        // 4) Automatización de economía (solo si no hay trabajo prioritario de Gacha pendiente)
-        const ecoCfg = configMgr.data.economy;
-        if (ecoCfg && ecoCfg.enabled === true && !auto.dry_run) {
-            const hasPendingGachaWork =
-                isWaitingReply() ||
-                Boolean(activeLending) ||
-                Boolean(activeAnimeWishlistClaim) ||
-                activeAnimeWishlistClaims.size > 0;
-            const ecoCmd = economyEngine.getNextEconomyCommand(
-                ecoCfg,
-                Date.now(),
-                hasPendingGachaWork,
-                { rwCooldownActive: getNextRollRemainingSec() > 0 }
-            );
-            if (ecoCmd) {
-                const sent = await throttledSend(groupJid, {text: ecoCmd});
-                if (sent) {
-                    economyEngine.markCommandSent(ecoCmd, Date.now(), ecoCfg);
-                    console.log(`[sidecar][economia] Enviado: ${ecoCmd}`);
-                    broadcastStateSummary(`Economía enviado: ${ecoCmd}`);
-                    return;
-                }
-            }
-        }
     }, 1500);
+
+    // Loop independiente de economía cada 2.5s (no se bloquea por skip_roll_if_claim_cooldown ni #ginfo)
+    setInterval(() => {
+        runEconomyTick();
+    }, 2500);
 
     // Loop de cola de Harem (#wimage) con jitter
     (async function haremWorker() {
@@ -2658,6 +2667,7 @@ module.exports = {
     evaluateClaimDecision,
     evaluateTradeProposal,
     economyEngine,
+    runEconomyTick,
     visionAdapter,
     handleBotCommand,
     handleOwnerCommand,
