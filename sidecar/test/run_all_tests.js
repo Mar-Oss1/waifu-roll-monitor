@@ -3782,6 +3782,68 @@ async function itAsync(name, fn) {
         }
     });
 
+    await it("sidecar integration: economy pauses during immediate #c claim delay and waits 2s after #rw/#c resolution", async () => {
+        const {
+            economyEngine,
+            runEconomyTick,
+            setEconomyBlockedUntil,
+            setInFlightImmediateClaim,
+        } = require("../sidecar.js");
+        const prevGroup = getGroupJid();
+        const prevEco = JSON.parse(JSON.stringify(configMgr.data.economy || {}));
+        const prevAuto = JSON.parse(JSON.stringify(configMgr.data.automation || {}));
+        const sentMessages = [];
+        const testGroup = "120363000000077777@g.us";
+        setGroupJid(testGroup);
+        setMonitorActive(true);
+        setMockSock({
+            user: { id: "5215500000000@s.whatsapp.net" },
+            sendMessage: async (jid, content) => {
+                sentMessages.push({ jid, content });
+                return { key: { id: "eco-guard-" + Date.now() + "-" + sentMessages.length } };
+            },
+        });
+        try {
+            configMgr.data.automation = {
+                ...configMgr.data.automation,
+                enabled: true,
+                dry_run: false,
+            };
+            configMgr.data.economy = {
+                enabled: true,
+                auto_daily: false,
+                auto_work: true,
+                auto_crime: false,
+                auto_slut: false,
+                auto_deposit: false,
+                deposit_interval_min: 60,
+                auto_buy_rw_reset: false,
+                buy_rw_reset_interval_min: 240,
+            };
+            economyEngine.nextAllowedAt["#w"] = 0;
+            economyEngine.lastAnySentAt = 0;
+
+            // 1) Mientras hay un reclamo inmediato en vuelo (delay antes de #c) -> NO despachar economía
+            setInFlightImmediateClaim(true);
+            setEconomyBlockedUntil(0);
+            const t0 = Date.now() + 20_000;
+            assert.strictEqual(await runEconomyTick(t0), null, "Must not send economy while immediate #c claim is in flight");
+
+            // 2) Tras finalizar (enviado o no #c), ventana de pausa de 2s bloquea hasta t0+2000
+            setInFlightImmediateClaim(false);
+            setEconomyBlockedUntil(t0 + 2000);
+            assert.strictEqual(await runEconomyTick(t0 + 1999), null, "Must wait full 2s after #rw/#c before sending economy");
+            assert.strictEqual(await runEconomyTick(t0 + 2000), "#w", "Should resume #w exactly 2s after #rw/#c pause expires");
+        } finally {
+            setInFlightImmediateClaim(false);
+            setEconomyBlockedUntil(0);
+            configMgr.data.economy = prevEco;
+            configMgr.data.automation = prevAuto;
+            setGroupJid(prevGroup);
+            setMockSock(null);
+        }
+    });
+
     console.log("\n=========================================");
     console.log(`FINAL RESULTS: ${passed}/${total} TESTS PASSED`);
     console.log("=========================================\n");

@@ -309,6 +309,10 @@ let pendingSince = 0;
 let lastGinfoSentAt = 0;
 let ginfoWindowUntil = 0;
 let rwSentAt = 0;
+let inFlightImmediateClaim = false;
+let economyBlockedUntil = 0;
+const ECONOMY_POST_ROLL_PAUSE_MS = 2000;
+const ECONOMY_RW_GUARD_MS = 15_000;
 let rollSeenAfterRw = true;
 let canaryWarned = false;
 
@@ -1901,35 +1905,48 @@ async function processIncomingGroupMessage(m) {
     } else if (shouldClaim && auto.enabled && auto.allow_claim && !auto.dry_run) {
         if (!isWaitingReply()) {
             const locked = claimRegistry.acquireLockAndMark(parsedRoll.messageId, parsedRoll.nombreNorm);
-            if (!locked) return;
+            if (!locked) {
+                economyBlockedUntil = Date.now() + ECONOMY_POST_ROLL_PAUSE_MS;
+                return;
+            }
 
-            const baseDelay = auto.claim_delay_sec ?? 2.0;
-            const delayMs = Math.round(getStealthDelay(baseDelay * 0.8, baseDelay * 1.5) * 1000);
-            await sleep(delayMs);
+            inFlightImmediateClaim = true;
+            try {
+                const baseDelay = auto.claim_delay_sec ?? 2.0;
+                const delayMs = Math.round(getStealthDelay(baseDelay * 0.8, baseDelay * 1.5) * 1000);
+                await sleep(delayMs);
 
-            const sent = await throttledSend(
-                groupJid,
-                {text: auto.claim_command},
-                {quoted: m}
-            );
-            if (sent) {
-                setPending(auto.claim_command);
-                const evt = claimRegistry.logEvent(
-                    "claim_sent",
-                    `${auto.claim_command} enviado por ${parsedRoll.nombre} (${parsedRoll.fuente})`
+                const sent = await throttledSend(
+                    groupJid,
+                    {text: auto.claim_command},
+                    {quoted: m}
                 );
-                if (claimEventsEnabled && parsedRoll.evento) {
-                    console.log(formatEventOwn({
-                        nombre: parsedRoll.nombre,
-                        valor: parsedRoll.valor,
-                        evento: parsedRoll.evento,
-                        claimCmd: auto.claim_command || "#c",
-                    }));
+                if (sent) {
+                    setPending(auto.claim_command);
+                    const evt = claimRegistry.logEvent(
+                        "claim_sent",
+                        `${auto.claim_command} enviado por ${parsedRoll.nombre} (${parsedRoll.fuente})`
+                    );
+                    if (claimEventsEnabled && parsedRoll.evento) {
+                        console.log(formatEventOwn({
+                            nombre: parsedRoll.nombre,
+                            valor: parsedRoll.valor,
+                            evento: parsedRoll.evento,
+                            claimCmd: auto.claim_command || "#c",
+                        }));
+                    }
+                    broadcast({type: "event_logged", event: evt, claimedChar: parsedRoll.nombreNorm});
+                    broadcastStateSummary(`${auto.claim_command} enviado por ${parsedRoll.nombre}`);
                 }
-                broadcast({type: "event_logged", event: evt, claimedChar: parsedRoll.nombreNorm});
-                broadcastStateSummary(`${auto.claim_command} enviado por ${parsedRoll.nombre}`);
+            } finally {
+                inFlightImmediateClaim = false;
+                // Esperar 2s tanto si se envió #c como si no, para evitar atascar al otro bot
+                economyBlockedUntil = Date.now() + ECONOMY_POST_ROLL_PAUSE_MS;
             }
         }
+    } else if (ownRoll) {
+        // Roll propio recibido sin reclamo automático: esperar solo 2s antes de reanudar economía
+        economyBlockedUntil = Date.now() + ECONOMY_POST_ROLL_PAUSE_MS;
     }
 }
 
@@ -1944,6 +1961,8 @@ async function runEconomyTick(nowMs = Date.now()) {
 
     const hasPendingGachaWork =
         isWaitingReply() ||
+        inFlightImmediateClaim ||
+        nowMs < economyBlockedUntil ||
         Boolean(activeLending) ||
         Boolean(activeAnimeWishlistClaim) ||
         activeAnimeWishlistClaims.size > 0;
@@ -2009,6 +2028,7 @@ function startAutonomousLoops() {
                 if (sent) {
                     setPending(auto.roll_command);
                     rwSentAt = Date.now();
+                    economyBlockedUntil = rwSentAt + ECONOMY_RW_GUARD_MS;
                     rollSeenAfterRw = false;
                     canaryWarned = false;
                     const evt = claimRegistry.logEvent("roll_sent", `${auto.roll_command} enviado`);
@@ -2668,6 +2688,10 @@ module.exports = {
     evaluateTradeProposal,
     economyEngine,
     runEconomyTick,
+    getEconomyBlockedUntil: () => economyBlockedUntil,
+    setEconomyBlockedUntil: (val) => { economyBlockedUntil = Number(val) || 0; },
+    getInFlightImmediateClaim: () => inFlightImmediateClaim,
+    setInFlightImmediateClaim: (val) => { inFlightImmediateClaim = Boolean(val); },
     visionAdapter,
     handleBotCommand,
     handleOwnerCommand,
