@@ -1,6 +1,6 @@
 // Parser puro para mensajes de economía de Nagato / luis Bot (#w, #slut, #crime, #daily, #dep all)
 
-const ECONOMY_COMMANDS = ["#w", "#work", "#slut", "#crime", "#daily", "#dep"];
+const ECONOMY_COMMANDS = ["#w", "#work", "#slut", "#crime", "#daily", "#dep", "#buy", "#buy 1"];
 
 /**
  * Detecta si un mensaje corresponde a una respuesta de economía de Nagato
@@ -11,7 +11,7 @@ const ECONOMY_COMMANDS = ["#w", "#work", "#slut", "#crime", "#daily", "#dep"];
 function isEconomyMessage(text) {
     if (!text || typeof text !== "string") return false;
     return (
-        /Debes\s+esperar\s+.+?\s+para\s+usar\s+#(?:w|work|slut|crime|daily|dep)\b/i.test(text) ||
+        /Debes\s+esperar\s+.+?\s+para\s+usar\s+#(?:w|work|slut|crime|daily|dep|buy)(?:\s+\d+)?\b/i.test(text) ||
         /recompensa\s+diaria\s+de\s+[¥$€]?\s*[\d.,]+/i.test(text) ||
         /D[ií]a\s+\d+\s*[»:=]\s*\+?\s*[¥$€]\s*[\d.,]+/i.test(text) ||
         /has\s+reclamado\s+tu\s+recompensa\s+diaria/i.test(text) ||
@@ -32,12 +32,12 @@ function isEconomyMessage(text) {
 function parseEconomyCooldown(text) {
     if (!text || typeof text !== "string") return null;
 
-    const match = /Debes\s+esperar\s+(.+?)\s+para\s+usar\s+(#[a-z]+)\b/i.exec(text);
+    const match = /Debes\s+esperar\s+(.+?)\s+para\s+usar\s+(#[a-z]+(?:\s+\d+)?)\b/i.exec(text);
     if (!match) return null;
 
     const timePart = match[1];
-    const rawCmd = match[2].toLowerCase();
-    const command = rawCmd === "#work" ? "#w" : rawCmd;
+    const rawCmd = match[2].toLowerCase().replace(/\s+/g, " ").trim();
+    const command = rawCmd === "#work" ? "#w" : (rawCmd === "#buy" || rawCmd === "#buy 1" ? "#buy 1" : rawCmd);
 
     if (!ECONOMY_COMMANDS.includes(command)) return null;
 

@@ -665,11 +665,25 @@
                   <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
                 </span>
               </label>
+
+              <label class="flex items-center justify-between gap-md cursor-pointer">
+                <span class="font-body text-body-md text-on-surface">Auto <code class="font-mono text-mono-sm text-on-surface-variant">#buy 1</code> (reset <code class="font-mono">#rw</code>)</span>
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" id="c_eco_buy_rw" class="sr-only peer" />
+                  <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                </span>
+              </label>
             </div>
 
-            <div class="max-w-xs pt-sm border-t border-outline-variant">
-              <label for="c_eco_dep_int" class="block font-label text-label-sm text-on-surface-variant mb-xs">Intervalo de <code class="font-mono">#dep all</code> (minutos)</label>
-              <input type="number" min="1" id="c_eco_dep_int" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-md pt-sm border-t border-outline-variant">
+              <div>
+                <label for="c_eco_dep_int" class="block font-label text-label-sm text-on-surface-variant mb-xs">Intervalo de <code class="font-mono">#dep all</code> (minutos)</label>
+                <input type="number" min="1" id="c_eco_dep_int" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+              </div>
+              <div>
+                <label for="c_eco_buy_rw_int" class="block font-label text-label-sm text-on-surface-variant mb-xs">Intervalo de <code class="font-mono">#buy 1</code> (minutos)</label>
+                <input type="number" min="1" id="c_eco_buy_rw_int" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+              </div>
             </div>
           </article>
 
@@ -1278,6 +1292,8 @@
     document.getElementById("c_eco_crime").checked = !!e.auto_crime;
     document.getElementById("c_eco_deposit").checked = !!e.auto_deposit;
     document.getElementById("c_eco_dep_int").value = e.deposit_interval_min ?? 60;
+    document.getElementById("c_eco_buy_rw").checked = !!e.auto_buy_rw_reset;
+    document.getElementById("c_eco_buy_rw_int").value = e.buy_rw_reset_interval_min ?? 240;
   }
 
   function saveAllConfig() {
@@ -1327,6 +1343,8 @@
         auto_crime: document.getElementById("c_eco_crime").checked,
         auto_deposit: document.getElementById("c_eco_deposit").checked,
         deposit_interval_min: Math.max(1, Number(document.getElementById("c_eco_dep_int").value) || 60),
+        auto_buy_rw_reset: document.getElementById("c_eco_buy_rw").checked,
+        buy_rw_reset_interval_min: Math.max(1, Number(document.getElementById("c_eco_buy_rw_int").value) || 240),
       },
     };
     sendCmd("saveConfig", { config: newCfg });

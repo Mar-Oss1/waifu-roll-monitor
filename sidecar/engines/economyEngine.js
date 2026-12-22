@@ -12,9 +12,12 @@ const BASE_COOLDOWNS_SEC = {
     "#daily": 86400,
 };
 
+const UNKNOWN_RW_COOLDOWN_INTERVAL_MIN = 60;
+
 const DISPATCH_ORDER = [
     { command: "#daily", configKey: "auto_daily" },
     { command: "#dep all", configKey: "auto_deposit" },
+    { command: "#buy 1", configKey: "auto_buy_rw_reset" },
     { command: "#w", configKey: "auto_work" },
     { command: "#slut", configKey: "auto_slut" },
     { command: "#crime", configKey: "auto_crime" },
@@ -25,12 +28,14 @@ class EconomyEngine {
         this.nextAllowedAt = {
             "#daily": 0,
             "#dep all": 0,
+            "#buy 1": 0,
             "#w": 0,
             "#slut": 0,
             "#crime": 0,
         };
         this.lastSentAt = {};
         this.lastReward = null;
+        this.unknownRwFallbackAnchor = null;
     }
 
     /**
@@ -40,13 +45,20 @@ class EconomyEngine {
      * @param {object} [economyCfg]
      */
     markCommandSent(command, nowMs = Date.now(), economyCfg = {}) {
-        const cmd = command === "#work" ? "#w" : command;
+        const cmd = command === "#work" ? "#w" : (command === "#buy" ? "#buy 1" : command);
         this.lastSentAt[cmd] = nowMs;
 
         if (cmd === "#dep all") {
             const intervalMin = Number(economyCfg.deposit_interval_min);
             const effectiveMin = Number.isFinite(intervalMin) && intervalMin > 0 ? intervalMin : 60;
             this.nextAllowedAt["#dep all"] = nowMs + effectiveMin * 60_000;
+            return;
+        }
+
+        if (cmd === "#buy 1") {
+            const intervalMin = Number(economyCfg.buy_rw_reset_interval_min);
+            const effectiveMin = Number.isFinite(intervalMin) && intervalMin > 0 ? intervalMin : 240;
+            this.nextAllowedAt["#buy 1"] = nowMs + effectiveMin * 60_000;
             return;
         }
 
@@ -97,18 +109,35 @@ class EconomyEngine {
      * @param {object} economyCfg
      * @param {number} [nowMs]
      * @param {boolean} [hasPendingGachaWork]
+     * @param {{ rwCooldownActive?: boolean }} [options]
      * @returns {string | null}
      */
-    getNextEconomyCommand(economyCfg, nowMs = Date.now(), hasPendingGachaWork = false) {
+    getNextEconomyCommand(economyCfg, nowMs = Date.now(), hasPendingGachaWork = false, options = {}) {
         if (!economyCfg || economyCfg.enabled !== true) return null;
         if (hasPendingGachaWork) return null;
+
+        const rwCdState = options && typeof options.rwCooldownActive === "boolean"
+            ? options.rwCooldownActive
+            : undefined;
 
         for (const entry of DISPATCH_ORDER) {
             if (economyCfg[entry.configKey] !== true) continue;
             const readyAt = this.nextAllowedAt[entry.command] || 0;
-            if (nowMs >= readyAt) {
-                return entry.command;
+            if (nowMs < readyAt) continue;
+
+            if (entry.command === "#buy 1") {
+                if (rwCdState === false) continue;
+                if (rwCdState === undefined) {
+                    if (this.unknownRwFallbackAnchor === null) {
+                        this.unknownRwFallbackAnchor = nowMs;
+                    }
+                    if (nowMs < this.unknownRwFallbackAnchor + UNKNOWN_RW_COOLDOWN_INTERVAL_MIN * 60_000) {
+                        continue;
+                    }
+                }
             }
+
+            return entry.command;
         }
 
         return null;

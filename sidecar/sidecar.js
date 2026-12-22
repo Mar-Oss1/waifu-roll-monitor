@@ -2008,7 +2008,12 @@ function startAutonomousLoops() {
                 Boolean(activeLending) ||
                 Boolean(activeAnimeWishlistClaim) ||
                 activeAnimeWishlistClaims.size > 0;
-            const ecoCmd = economyEngine.getNextEconomyCommand(ecoCfg, Date.now(), hasPendingGachaWork);
+            const ecoCmd = economyEngine.getNextEconomyCommand(
+                ecoCfg,
+                Date.now(),
+                hasPendingGachaWork,
+                { rwCooldownActive: getNextRollRemainingSec() > 0 }
+            );
             if (ecoCmd) {
                 const sent = await throttledSend(groupJid, {text: ecoCmd});
                 if (sent) {

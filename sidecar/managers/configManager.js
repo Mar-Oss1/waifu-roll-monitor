@@ -67,6 +67,8 @@ const DEFAULT_CONFIG = {
         auto_slut: false,
         auto_deposit: false,
         deposit_interval_min: 60,
+        auto_buy_rw_reset: false,
+        buy_rw_reset_interval_min: 240,
     },
     user_aliases: {},
 };

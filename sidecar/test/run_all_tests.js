@@ -3541,6 +3541,8 @@ async function itAsync(name, fn) {
                 auto_slut: false,
                 auto_deposit: false,
                 deposit_interval_min: 60,
+                auto_buy_rw_reset: false,
+                buy_rw_reset_interval_min: 240,
             });
         } finally {
             if (fs.existsSync(tmpCfg)) fs.unlinkSync(tmpCfg);
@@ -3632,6 +3634,88 @@ async function itAsync(name, fn) {
         } finally {
             setGroupJid(prevGroup);
         }
+    });
+
+    it("economyEngine: #buy 1 respects auto_buy_rw_reset, rwCooldownActive, 60m unknown fallback, 240m interval, and Nagato cooldown+2s", () => {
+        const { parseEconomyCooldown } = require("../parsers/economyParser.js");
+        const { EconomyEngine } = require("../engines/economyEngine.js");
+
+        // Parser soporta #buy y #buy 1
+        assert.deepStrictEqual(
+            parseEconomyCooldown("Debes esperar 12 minutos 30 segundos para usar #buy 1 de nuevo."),
+            { command: "#buy 1", seconds: 750 }
+        );
+        assert.deepStrictEqual(
+            parseEconomyCooldown("Debes esperar 45 segundos para usar #buy de nuevo."),
+            { command: "#buy 1", seconds: 45 }
+        );
+
+        const engine = new EconomyEngine();
+        const baseNow = 2_000_000;
+        const buyCfg = {
+            enabled: true,
+            auto_buy_rw_reset: true,
+            buy_rw_reset_interval_min: 240,
+        };
+
+        // Si auto_buy_rw_reset es false -> null
+        assert.strictEqual(
+            engine.getNextEconomyCommand({ enabled: true, auto_buy_rw_reset: false }, baseNow, false, { rwCooldownActive: true }),
+            null
+        );
+        // Si hay trabajo prioritario de Gacha -> null
+        assert.strictEqual(
+            engine.getNextEconomyCommand(buyCfg, baseNow, true, { rwCooldownActive: true }),
+            null
+        );
+        // Si el cooldown de #rw NO está activo (false) -> null
+        assert.strictEqual(
+            engine.getNextEconomyCommand(buyCfg, baseNow, false, { rwCooldownActive: false }),
+            null
+        );
+        // Si el cooldown de #rw SÍ está activo (true) -> despacha #buy 1 (independiente de #dep all)
+        assert.strictEqual(
+            engine.getNextEconomyCommand(buyCfg, baseNow, false, { rwCooldownActive: true }),
+            "#buy 1"
+        );
+        engine.markCommandSent("#buy 1", baseNow, buyCfg);
+
+        // Respeta intervalo configurado de 240 min
+        assert.strictEqual(
+            engine.getNextEconomyCommand(buyCfg, baseNow + 239 * 60_000, false, { rwCooldownActive: true }),
+            null
+        );
+        assert.strictEqual(
+            engine.getNextEconomyCommand(buyCfg, baseNow + 240 * 60_000, false, { rwCooldownActive: true }),
+            "#buy 1"
+        );
+
+        // Si no se conoce el estado de cooldown de #rw (undefined), respetar intervalo de 60 min
+        const engineUnknown = new EconomyEngine();
+        assert.strictEqual(
+            engineUnknown.getNextEconomyCommand(buyCfg, baseNow, false),
+            null
+        );
+        assert.strictEqual(
+            engineUnknown.getNextEconomyCommand(buyCfg, baseNow + 60 * 60_000, false),
+            "#buy 1"
+        );
+
+        // Cooldown devuelto por Nagato (+2s margen) para #buy 1
+        const cdEvt = engineUnknown.handleEconomyMessage(
+            "Debes esperar 12 minutos 30 segundos para usar #buy 1 de nuevo.",
+            baseNow + 70 * 60_000
+        );
+        assert.ok(cdEvt && cdEvt.type === "cooldown" && cdEvt.command === "#buy 1");
+        assert.strictEqual(cdEvt.nextAllowedAt, baseNow + 70 * 60_000 + (750 + 2) * 1000);
+        assert.strictEqual(
+            engineUnknown.getNextEconomyCommand(buyCfg, baseNow + 70 * 60_000 + 751_000, false, { rwCooldownActive: true }),
+            null
+        );
+        assert.strictEqual(
+            engineUnknown.getNextEconomyCommand(buyCfg, baseNow + 70 * 60_000 + 752_000, false, { rwCooldownActive: true }),
+            "#buy 1"
+        );
     });
 
     console.log("\n=========================================");
