@@ -1966,11 +1966,14 @@ async function runEconomyTick(nowMs = Date.now()) {
         Boolean(activeLending) ||
         Boolean(activeAnimeWishlistClaim) ||
         activeAnimeWishlistClaims.size > 0;
+    const claimAvailable = getClaimCooldownRemainingSec() <= 0;
+    const rwCooldownActive = getNextRollRemainingSec() > 0;
+    const rwRecentlySent = rwSentAt > 0 && nowMs - rwSentAt >= ECONOMY_POST_ROLL_PAUSE_MS;
     const ecoCmd = economyEngine.getNextEconomyCommand(
         ecoCfg,
         nowMs,
         hasPendingGachaWork,
-        { rwCooldownActive: getNextRollRemainingSec() > 0 }
+        { rwCooldownActive, claimAvailable, rwRecentlySent }
     );
     if (!ecoCmd) return null;
 

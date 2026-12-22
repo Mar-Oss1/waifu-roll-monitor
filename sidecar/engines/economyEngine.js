@@ -115,7 +115,7 @@ class EconomyEngine {
      * @param {object} economyCfg
      * @param {number} [nowMs]
      * @param {boolean} [hasPendingGachaWork]
-     * @param {{ rwCooldownActive?: boolean }} [options]
+     * @param {{ rwCooldownActive?: boolean, claimAvailable?: boolean, rwRecentlySent?: boolean }} [options]
      * @returns {string | null}
      */
     getNextEconomyCommand(economyCfg, nowMs = Date.now(), hasPendingGachaWork = false, options = {}) {
@@ -126,6 +126,12 @@ class EconomyEngine {
         const rwCdState = options && typeof options.rwCooldownActive === "boolean"
             ? options.rwCooldownActive
             : undefined;
+        const claimAvailable = options && typeof options.claimAvailable === "boolean"
+            ? options.claimAvailable
+            : undefined;
+        const rwRecentlySent = options && typeof options.rwRecentlySent === "boolean"
+            ? options.rwRecentlySent
+            : undefined;
 
         for (const entry of DISPATCH_ORDER) {
             if (economyCfg[entry.configKey] !== true) continue;
@@ -133,6 +139,10 @@ class EconomyEngine {
             if (nowMs < readyAt) continue;
 
             if (entry.command === "#buy 1") {
+                // No comprar reset de #rw si no tiene claim disponible (es inmediato, no acumulable)
+                if (claimAvailable === false) continue;
+                // No comprar si no ha tirado un #rw recientemente (o aún no pasan 2s)
+                if (rwRecentlySent === false) continue;
                 if (rwCdState === false) continue;
                 if (rwCdState === undefined) {
                     if (this.unknownRwFallbackAnchor === null) {

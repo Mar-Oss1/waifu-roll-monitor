@@ -3673,12 +3673,22 @@ async function itAsync(name, fn) {
         );
         // Si el cooldown de #rw NO está activo (false) -> null
         assert.strictEqual(
-            engine.getNextEconomyCommand(buyCfg, baseNow, false, { rwCooldownActive: false }),
+            engine.getNextEconomyCommand(buyCfg, baseNow, false, { rwCooldownActive: false, claimAvailable: true, rwRecentlySent: true }),
             null
         );
-        // Si el cooldown de #rw SÍ está activo (true) -> despacha #buy 1 (independiente de #dep all)
+        // Si NO tiene claim disponible (claimAvailable: false) -> null (no desperdiciar #buy 1)
         assert.strictEqual(
-            engine.getNextEconomyCommand(buyCfg, baseNow, false, { rwCooldownActive: true }),
+            engine.getNextEconomyCommand(buyCfg, baseNow, false, { rwCooldownActive: true, claimAvailable: false, rwRecentlySent: true }),
+            null
+        );
+        // Si NO ha tirado #rw recientemente (o no pasan 2s) -> null
+        assert.strictEqual(
+            engine.getNextEconomyCommand(buyCfg, baseNow, false, { rwCooldownActive: true, claimAvailable: true, rwRecentlySent: false }),
+            null
+        );
+        // Si tiene claim disponible, cooldown de #rw activo y recién tiró #rw -> despacha #buy 1
+        assert.strictEqual(
+            engine.getNextEconomyCommand(buyCfg, baseNow, false, { rwCooldownActive: true, claimAvailable: true, rwRecentlySent: true }),
             "#buy 1"
         );
         engine.markCommandSent("#buy 1", baseNow, buyCfg);
