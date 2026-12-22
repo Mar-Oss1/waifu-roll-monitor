@@ -4,6 +4,7 @@
 const { parseEconomyCooldown, parseEconomyReward } = require("../parsers/economyParser.js");
 
 const COOLDOWN_MARGIN_SEC = 2;
+const ECONOMY_COMMAND_GAP_MS = 2000;
 
 const BASE_COOLDOWNS_SEC = {
     "#w": 60,
@@ -24,7 +25,7 @@ const DISPATCH_ORDER = [
 ];
 
 class EconomyEngine {
-    constructor() {
+    constructor(options = {}) {
         this.nextAllowedAt = {
             "#daily": 0,
             "#dep all": 0,
@@ -34,6 +35,10 @@ class EconomyEngine {
             "#crime": 0,
         };
         this.lastSentAt = {};
+        this.lastAnySentAt = 0;
+        this.minGapMs = typeof options.minGapMs === "number" && options.minGapMs >= 0
+            ? options.minGapMs
+            : ECONOMY_COMMAND_GAP_MS;
         this.lastReward = null;
         this.unknownRwFallbackAnchor = null;
     }
@@ -47,6 +52,7 @@ class EconomyEngine {
     markCommandSent(command, nowMs = Date.now(), economyCfg = {}) {
         const cmd = command === "#work" ? "#w" : (command === "#buy" ? "#buy 1" : command);
         this.lastSentAt[cmd] = nowMs;
+        this.lastAnySentAt = nowMs;
 
         if (cmd === "#dep all") {
             const intervalMin = Number(economyCfg.deposit_interval_min);
@@ -115,6 +121,7 @@ class EconomyEngine {
     getNextEconomyCommand(economyCfg, nowMs = Date.now(), hasPendingGachaWork = false, options = {}) {
         if (!economyCfg || economyCfg.enabled !== true) return null;
         if (hasPendingGachaWork) return null;
+        if (this.lastAnySentAt > 0 && nowMs - this.lastAnySentAt < this.minGapMs) return null;
 
         const rwCdState = options && typeof options.rwCooldownActive === "boolean"
             ? options.rwCooldownActive
@@ -162,6 +169,7 @@ class EconomyEngine {
 
 module.exports = {
     COOLDOWN_MARGIN_SEC,
+    ECONOMY_COMMAND_GAP_MS,
     BASE_COOLDOWNS_SEC,
     DISPATCH_ORDER,
     EconomyEngine,

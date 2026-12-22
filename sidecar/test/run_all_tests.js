@@ -3571,25 +3571,28 @@ async function itAsync(name, fn) {
         // Prioridad absoluta al Gacha
         assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow, true), null);
 
-        // Orden de despacho: #daily -> #dep all -> #w -> #slut -> #crime
+        // Orden de despacho: #daily -> #dep all -> #w -> #slut -> #crime (con pausa mínima de 2s entre envíos)
         assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow, false), "#daily");
         engine.markCommandSent("#daily", baseNow, cfgAll);
 
-        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 1000, false), "#dep all");
-        engine.markCommandSent("#dep all", baseNow + 1000, cfgAll);
+        // A los 1999ms todavía no debe despachar el siguiente comando
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 1999, false), null);
 
-        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 2000, false), "#w");
-        engine.markCommandSent("#w", baseNow + 2000, cfgAll);
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 2000, false), "#dep all");
+        engine.markCommandSent("#dep all", baseNow + 2000, cfgAll);
+
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 4000, false), "#w");
+        engine.markCommandSent("#w", baseNow + 4000, cfgAll);
 
         // #dep all NO debe dispararse tras cada #w (sigue en cooldown de 60m)
-        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 3000, false), "#slut");
-        engine.markCommandSent("#slut", baseNow + 3000, cfgAll);
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 6000, false), "#slut");
+        engine.markCommandSent("#slut", baseNow + 6000, cfgAll);
 
-        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 4000, false), "#crime");
-        engine.markCommandSent("#crime", baseNow + 4000, cfgAll);
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 8000, false), "#crime");
+        engine.markCommandSent("#crime", baseNow + 8000, cfgAll);
 
         // Todos en cooldown
-        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 5000, false), null);
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 10000, false), null);
 
         // Cooldown devuelto por Nagato (+2s de margen) sobrescribe el timer de #w
         const handled = engine.handleEconomyMessage("Debes esperar 42 segundos para usar #w de nuevo.", baseNow + 10_000);
@@ -3603,8 +3606,8 @@ async function itAsync(name, fn) {
 
         // #dep all vuelve a estar listo a los 60 minutos exactos
         const depOnlyCfg = { enabled: true, auto_deposit: true, deposit_interval_min: 60 };
-        assert.strictEqual(engine.getNextEconomyCommand(depOnlyCfg, baseNow + 1000 + 59 * 60_000, false), null);
-        assert.strictEqual(engine.getNextEconomyCommand(depOnlyCfg, baseNow + 1000 + 60 * 60_000, false), "#dep all");
+        assert.strictEqual(engine.getNextEconomyCommand(depOnlyCfg, baseNow + 2000 + 59 * 60_000, false), null);
+        assert.strictEqual(engine.getNextEconomyCommand(depOnlyCfg, baseNow + 2000 + 60 * 60_000, false), "#dep all");
     });
 
     await it("sidecar integration: incoming Nagato economy messages update economyEngine cooldowns without polluting characterRegistry", async () => {
