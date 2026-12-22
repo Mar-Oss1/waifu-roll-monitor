@@ -3476,6 +3476,164 @@ async function itAsync(name, fn) {
         }
     });
 
+    it("economyParser: parseEconomyCooldown parses exact Nagato messages for #w, #slut, #crime and edge cases", () => {
+        const { parseEconomyCooldown } = require("../parsers/economyParser.js");
+        const wCd = parseEconomyCooldown("Debes esperar 42 segundos para usar #w de nuevo.");
+        assert.deepStrictEqual(wCd, { command: "#w", seconds: 42 });
+
+        const slutCd = parseEconomyCooldown("Debes esperar 3 minutos 15 segundos para usar #slut de nuevo.");
+        assert.deepStrictEqual(slutCd, { command: "#slut", seconds: 195 });
+
+        const crimeCd = parseEconomyCooldown("Debes esperar 4 minutos 5 segundos para usar #crime de nuevo.");
+        assert.deepStrictEqual(crimeCd, { command: "#crime", seconds: 245 });
+
+        const minOnly = parseEconomyCooldown("Debes esperar 1 minuto para usar #crime de nuevo.");
+        assert.deepStrictEqual(minOnly, { command: "#crime", seconds: 60 });
+
+        const dailyCd = parseEconomyCooldown("Debes esperar 2 horas 10 minutos 5 segundos para usar #daily de nuevo.");
+        assert.deepStrictEqual(dailyCd, { command: "#daily", seconds: 7805 });
+
+        assert.strictEqual(parseEconomyCooldown("Hola grupo, buen día"), null);
+        assert.strictEqual(parseEconomyCooldown(""), null);
+    });
+
+    it("economyParser: parseEconomyReward detects #daily reward and work/slut/crime gains", () => {
+        const { parseEconomyReward } = require("../parsers/economyParser.js");
+        const dailyText = "¡Has reclamado tu recompensa diaria de ¥35,000 Coins!\nDía 2 » +¥35,000";
+        const dailyRes = parseEconomyReward(dailyText);
+        assert.ok(dailyRes, "Expected daily reward to be parsed");
+        assert.strictEqual(dailyRes.command, "#daily");
+        assert.strictEqual(dailyRes.amount, 35000);
+
+        const workRes = parseEconomyReward("Trabajaste duro y ganaste ¥1,250 Coins");
+        assert.ok(workRes, "Expected generic coin gain to be parsed");
+        assert.strictEqual(workRes.amount, 1250);
+
+        assert.strictEqual(parseEconomyReward("Debes esperar 10 segundos para usar #w de nuevo."), null);
+        assert.strictEqual(parseEconomyReward("Texto normal sin recompensa"), null);
+    });
+
+    it("economyParser: Nagato #daily and economy messages do NOT contaminate parseRollText or parseCharacterList", () => {
+        const dailyText = "¡Has reclamado tu recompensa diaria de ¥35,000 Coins!\nDía 2 » +¥35,000";
+        const workCd = "Debes esperar 42 segundos para usar #w de nuevo.";
+        const slutCd = "Debes esperar 3 minutos 15 segundos para usar #slut de nuevo.";
+        const crimeCd = "Debes esperar 4 minutos 5 segundos para usar #crime de nuevo.";
+
+        assert.strictEqual(parseRollText(dailyText, "msg-daily-1", "luis Bot"), null);
+        assert.strictEqual(parseRollText(workCd, "msg-w-1", "luis Bot"), null);
+        assert.deepStrictEqual(parseCharacterList(dailyText), []);
+        assert.deepStrictEqual(parseCharacterList(workCd), []);
+        assert.deepStrictEqual(parseCharacterList(slutCd), []);
+        assert.deepStrictEqual(parseCharacterList(crimeCd), []);
+    });
+
+    it("ConfigManager: applies economy defaults (all false, deposit_interval_min: 60) when missing from bot_config.json", () => {
+        const { ConfigManager } = require("../managers/configManager.js");
+        const tmpCfg = path.join(__dirname, "temp_test_economy_cfg.json");
+        try {
+            fs.writeFileSync(tmpCfg, JSON.stringify({ automation: { enabled: true } }), "utf8");
+            const cm = new ConfigManager(tmpCfg);
+            assert.deepStrictEqual(cm.data.economy, {
+                enabled: false,
+                auto_daily: false,
+                auto_work: false,
+                auto_crime: false,
+                auto_slut: false,
+                auto_deposit: false,
+                deposit_interval_min: 60,
+            });
+        } finally {
+            if (fs.existsSync(tmpCfg)) fs.unlinkSync(tmpCfg);
+        }
+    });
+
+    it("economyEngine: respects enabled toggles, Gacha priority, cooldown+2s, and 60m #dep all batching", () => {
+        const { EconomyEngine } = require("../engines/economyEngine.js");
+        const engine = new EconomyEngine();
+        const baseNow = 1_000_000;
+
+        // Todo desactivado por defecto -> null
+        assert.strictEqual(engine.getNextEconomyCommand({ enabled: false, auto_work: true }, baseNow, false), null);
+        assert.strictEqual(engine.getNextEconomyCommand({ enabled: true, auto_work: false }, baseNow, false), null);
+
+        const cfgAll = {
+            enabled: true,
+            auto_daily: true,
+            auto_work: true,
+            auto_crime: true,
+            auto_slut: true,
+            auto_deposit: true,
+            deposit_interval_min: 60,
+        };
+
+        // Prioridad absoluta al Gacha
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow, true), null);
+
+        // Orden de despacho: #daily -> #dep all -> #w -> #slut -> #crime
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow, false), "#daily");
+        engine.markCommandSent("#daily", baseNow, cfgAll);
+
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 1000, false), "#dep all");
+        engine.markCommandSent("#dep all", baseNow + 1000, cfgAll);
+
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 2000, false), "#w");
+        engine.markCommandSent("#w", baseNow + 2000, cfgAll);
+
+        // #dep all NO debe dispararse tras cada #w (sigue en cooldown de 60m)
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 3000, false), "#slut");
+        engine.markCommandSent("#slut", baseNow + 3000, cfgAll);
+
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 4000, false), "#crime");
+        engine.markCommandSent("#crime", baseNow + 4000, cfgAll);
+
+        // Todos en cooldown
+        assert.strictEqual(engine.getNextEconomyCommand(cfgAll, baseNow + 5000, false), null);
+
+        // Cooldown devuelto por Nagato (+2s de margen) sobrescribe el timer de #w
+        const handled = engine.handleEconomyMessage("Debes esperar 42 segundos para usar #w de nuevo.", baseNow + 10_000);
+        assert.ok(handled && handled.type === "cooldown" && handled.command === "#w");
+        assert.strictEqual(handled.nextAllowedAt, baseNow + 10_000 + (42 + 2) * 1000);
+
+        // 43s después todavía no debe despachar #w
+        assert.strictEqual(engine.getNextEconomyCommand({ enabled: true, auto_work: true }, baseNow + 10_000 + 43_000, false), null);
+        // 44s después ya está listo #w
+        assert.strictEqual(engine.getNextEconomyCommand({ enabled: true, auto_work: true }, baseNow + 10_000 + 44_000, false), "#w");
+
+        // #dep all vuelve a estar listo a los 60 minutos exactos
+        const depOnlyCfg = { enabled: true, auto_deposit: true, deposit_interval_min: 60 };
+        assert.strictEqual(engine.getNextEconomyCommand(depOnlyCfg, baseNow + 1000 + 59 * 60_000, false), null);
+        assert.strictEqual(engine.getNextEconomyCommand(depOnlyCfg, baseNow + 1000 + 60 * 60_000, false), "#dep all");
+    });
+
+    await it("sidecar integration: incoming Nagato economy messages update economyEngine cooldowns without polluting characterRegistry", async () => {
+        const { economyEngine } = require("../sidecar.js");
+        const prevGroup = getGroupJid();
+        const testGroup = "120363000000099999@g.us";
+        setGroupJid(testGroup);
+        setMonitorActive(true);
+        const beforeCount = Object.keys(characterRegistryMgr.data.characters || {}).length;
+        try {
+            await processIncomingGroupMessage({
+                key: { id: "msg-eco-w-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "luis Bot",
+                message: { conversation: "Debes esperar 30 segundos para usar #w de nuevo." },
+            });
+            await processIncomingGroupMessage({
+                key: { id: "msg-eco-daily-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "luis Bot",
+                message: { conversation: "¡Has reclamado tu recompensa diaria de ¥35,000 Coins!\nDía 2 » +¥35,000" },
+            });
+
+            const status = economyEngine.getStatus();
+            assert.ok(status.cooldowns["#w"] >= 30 && status.cooldowns["#w"] <= 33, `Expected #w cooldown ~32s, got ${status.cooldowns["#w"]}`);
+            assert.ok(status.cooldowns["#daily"] > 86000, `Expected #daily cooldown ~24h, got ${status.cooldowns["#daily"]}`);
+            const afterCount = Object.keys(characterRegistryMgr.data.characters || {}).length;
+            assert.strictEqual(afterCount, beforeCount, "Economy messages must NOT add entries to characterRegistry");
+        } finally {
+            setGroupJid(prevGroup);
+        }
+    });
+
     console.log("\n=========================================");
     console.log(`FINAL RESULTS: ${passed}/${total} TESTS PASSED`);
     console.log("=========================================\n");

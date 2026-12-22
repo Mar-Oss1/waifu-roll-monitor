@@ -7,5 +7,5 @@
 
 ---
 
-- [ ] **Track: Automatización de Economía de bot (#w, #slut, #crime, #daily, #dep all)**
+- [x] **Track: Automatización de Economía de bot (#w, #slut, #crime, #daily, #dep all)**
 *Link: [./tracks/economy_automation_20261221/index.md](./tracks/economy_automation_20261221/index.md)*

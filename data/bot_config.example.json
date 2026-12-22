@@ -57,5 +57,14 @@
     "min_delay_sec": 1.6,
     "max_delay_sec": 3.4
   },
+  "economy": {
+    "enabled": false,
+    "auto_daily": false,
+    "auto_work": false,
+    "auto_crime": false,
+    "auto_slut": false,
+    "auto_deposit": false,
+    "deposit_interval_min": 60
+  },
   "user_aliases": {}
 }

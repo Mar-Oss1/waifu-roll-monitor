@@ -607,6 +607,72 @@
             </article>
           </div>
 
+          <!-- Card 3: Automatización de Economía (Nagato) -->
+          <article class="bg-surface-container/90 backdrop-blur-md border border-outline-variant rounded-lg p-xl flex flex-col gap-lg">
+            <header class="flex items-center justify-between border-b border-outline-variant pb-md">
+              <div>
+                <h2 class="font-headline text-headline-md text-on-surface">Economía (Nagato)</h2>
+                <p class="font-body text-body-sm text-on-surface-variant">Prioridad absoluta al Gacha: nunca envía comandos si hay un #c o roll prioritario pendiente.</p>
+              </div>
+              <span class="material-symbols-outlined text-primary" aria-hidden="true">savings</span>
+            </header>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-md">
+              <label class="flex items-center justify-between gap-md cursor-pointer">
+                <span class="font-body text-body-md text-on-surface">Activar Economía (<code class="font-mono text-mono-sm text-on-surface-variant">economy.enabled</code>)</span>
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" id="c_eco_enabled" class="sr-only peer" />
+                  <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                </span>
+              </label>
+
+              <label class="flex items-center justify-between gap-md cursor-pointer">
+                <span class="font-body text-body-md text-on-surface">Auto <code class="font-mono text-mono-sm text-on-surface-variant">#daily</code> (24h)</span>
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" id="c_eco_daily" class="sr-only peer" />
+                  <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                </span>
+              </label>
+
+              <label class="flex items-center justify-between gap-md cursor-pointer">
+                <span class="font-body text-body-md text-on-surface">Auto <code class="font-mono text-mono-sm text-on-surface-variant">#w</code> (~60s)</span>
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" id="c_eco_work" class="sr-only peer" />
+                  <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                </span>
+              </label>
+
+              <label class="flex items-center justify-between gap-md cursor-pointer">
+                <span class="font-body text-body-md text-on-surface">Auto <code class="font-mono text-mono-sm text-on-surface-variant">#slut</code> (~4m)</span>
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" id="c_eco_slut" class="sr-only peer" />
+                  <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                </span>
+              </label>
+
+              <label class="flex items-center justify-between gap-md cursor-pointer">
+                <span class="font-body text-body-md text-on-surface">Auto <code class="font-mono text-mono-sm text-on-surface-variant">#crime</code> (~5m)</span>
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" id="c_eco_crime" class="sr-only peer" />
+                  <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                </span>
+              </label>
+
+              <label class="flex items-center justify-between gap-md cursor-pointer">
+                <span class="font-body text-body-md text-on-surface">Auto <code class="font-mono text-mono-sm text-on-surface-variant">#dep all</code></span>
+                <span class="relative inline-flex items-center">
+                  <input type="checkbox" id="c_eco_deposit" class="sr-only peer" />
+                  <span class="w-11 h-6 bg-surface-container-highest border border-outline rounded-full peer peer-checked:bg-primary peer-checked:border-primary transition-colors duration-state-change after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-on-surface-variant peer-checked:after:bg-on-primary after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="max-w-xs pt-sm border-t border-outline-variant">
+              <label for="c_eco_dep_int" class="block font-label text-label-sm text-on-surface-variant mb-xs">Intervalo de <code class="font-mono">#dep all</code> (minutos)</label>
+              <input type="number" min="1" id="c_eco_dep_int" class="w-full px-md py-sm rounded bg-surface-container-low border border-outline-variant font-mono text-mono-md text-on-surface tabular-nums" />
+            </div>
+          </article>
+
           <!-- Prominent Full-Width Save Button -->
           <button type="button" onclick="saveAllConfig()" class="w-full inline-flex items-center justify-center gap-sm px-xl py-md rounded-lg bg-primary text-on-primary hover:opacity-90 transition-opacity duration-state-change font-label text-label-lg">
             <span class="material-symbols-outlined text-title-md" aria-hidden="true">save</span>
@@ -1175,6 +1241,7 @@
     const f = cfg.filters || {};
     const c = cfg.cooldowns || {};
     const w = cfg.whatsapp || {};
+    const e = cfg.economy || {};
 
     document.getElementById("c_enabled").checked = !!a.enabled;
     document.getElementById("c_dry_run").checked = !!a.dry_run;
@@ -1203,6 +1270,14 @@
     document.getElementById("c_group_name").value = w.group_name || "Sword Art";
     document.getElementById("c_claim_re").value = a.claim_success_regex || "";
     document.getElementById("c_err_re").value = a.bot_error_regex || "";
+
+    document.getElementById("c_eco_enabled").checked = !!e.enabled;
+    document.getElementById("c_eco_daily").checked = !!e.auto_daily;
+    document.getElementById("c_eco_work").checked = !!e.auto_work;
+    document.getElementById("c_eco_slut").checked = !!e.auto_slut;
+    document.getElementById("c_eco_crime").checked = !!e.auto_crime;
+    document.getElementById("c_eco_deposit").checked = !!e.auto_deposit;
+    document.getElementById("c_eco_dep_int").value = e.deposit_interval_min ?? 60;
   }
 
   function saveAllConfig() {
@@ -1242,6 +1317,16 @@
         lend_min_valor: Number(document.getElementById("c_lend_min").value || 15000),
         claim_success_regex: document.getElementById("c_claim_re").value.trim(),
         bot_error_regex: document.getElementById("c_err_re").value.trim(),
+      },
+      economy: {
+        ...currentConfig.economy,
+        enabled: document.getElementById("c_eco_enabled").checked,
+        auto_daily: document.getElementById("c_eco_daily").checked,
+        auto_work: document.getElementById("c_eco_work").checked,
+        auto_slut: document.getElementById("c_eco_slut").checked,
+        auto_crime: document.getElementById("c_eco_crime").checked,
+        auto_deposit: document.getElementById("c_eco_deposit").checked,
+        deposit_interval_min: Math.max(1, Number(document.getElementById("c_eco_dep_int").value) || 60),
       },
     };
     sendCmd("saveConfig", { config: newCfg });

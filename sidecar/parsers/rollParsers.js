@@ -8,9 +8,11 @@ const {
     classifyGender,
     parseValueToken,
 } = require("../utils/text.js");
+const { isEconomyMessage } = require("./economyParser.js");
 
 function parseRollText(text, msgId = "", author = "") {
     if (!text || typeof text !== "string") return null;
+    if (isEconomyMessage(text)) return null;
     const fields = {};
 
     for (const rawLine of text.split(/\r?\n/)) {
@@ -62,8 +64,9 @@ function parseRollText(text, msgId = "", author = "") {
 function parseCharacterList(texto, options = {}) {
     if (!texto || typeof texto !== "string") return [];
 
-    // Ignorar por completo alertas de radar, notificaciones de trade, alertas de wishlist o mensajes propios del bot
+    // Ignorar por completo alertas de radar, notificaciones de trade, alertas de wishlist, mensajes de economía o mensajes propios del bot
     if (
+        isEconomyMessage(texto) ||
         /¡?RADAR:\s*OPORTUNIDAD/i.test(texto) ||
         /solicitud\s+de\s+intercambio/i.test(texto) ||
         /¡?Intercambio\s+(?:aceptado|rechazado)!?/i.test(texto) ||

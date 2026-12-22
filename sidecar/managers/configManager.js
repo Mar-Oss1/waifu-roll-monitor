@@ -59,6 +59,15 @@ const DEFAULT_CONFIG = {
         min_delay_sec: 1.6,
         max_delay_sec: 3.4,
     },
+    economy: {
+        enabled: false,
+        auto_daily: false,
+        auto_work: false,
+        auto_crime: false,
+        auto_slut: false,
+        auto_deposit: false,
+        deposit_interval_min: 60,
+    },
     user_aliases: {},
 };
 
@@ -145,6 +154,7 @@ class ConfigManager {
                     automation: {...DEFAULT_CONFIG.automation, ...(raw.automation || {})},
                     trade: {...DEFAULT_CONFIG.trade, ...(raw.trade || {})},
                     stealth: {...DEFAULT_CONFIG.stealth, ...(raw.stealth || {})},
+                    economy: {...DEFAULT_CONFIG.economy, ...(raw.economy || {})},
                     user_aliases: {...DEFAULT_CONFIG.user_aliases, ...(raw.user_aliases || {})},
                 };
                 // Asegurar que claim_success_regex incluya el patrón estándar del bot de juego aunque ya exista bot_config.json
@@ -187,6 +197,7 @@ class ConfigManager {
             automation: {...this.data.automation, ...(newConfig.automation || {})},
             trade: {...this.data.trade, ...(newConfig.trade || {})},
             stealth: {...this.data.stealth, ...(newConfig.stealth || {})},
+            economy: {...this.data.economy, ...(newConfig.economy || {})},
             user_aliases: newConfig.user_aliases !== undefined ? {...(newConfig.user_aliases || {})} : {...(this.data.user_aliases || {})},
         };
         this.save();

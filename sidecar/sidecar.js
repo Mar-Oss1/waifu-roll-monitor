@@ -172,6 +172,8 @@ const visionAdapter = {
 // 7. MOTOR DE REGLAS Y RECLAMOS (MODULARIZADO)
 // ─────────────────────────────────────────────
 const {compareValue, evaluateClaimDecision} = require("./engines/claimEngine.js");
+const {EconomyEngine} = require("./engines/economyEngine.js");
+const economyEngine = new EconomyEngine();
 
 // Helpers de tiempo de cooldown importados desde ./parsers/rollParsers.js
 
@@ -1094,6 +1096,21 @@ async function processIncomingGroupMessage(m) {
     const isIgnoredRadarText = /¡RADAR:\s*OPORTUNIDAD\s*EN\s*WISHLIST!|¡ALERTA\s*DE\s*(?:ANIME\s*)?WISHLIST!|solicitud\s+de\s+intercambio|¡?Intercambio\s+(?:aceptado|rechazado)!?/i.test(trimmedText);
 
     if (!isBotSender && !isIgnoredRadarText) {
+        // Respuestas de economía de Nagato (#w, #slut, #crime, #daily): actualizar cooldowns y cortar flujo Gacha
+        const ecoEvent = economyEngine.handleEconomyMessage(trimmedText);
+        if (ecoEvent) {
+            if (ecoEvent.type === "cooldown") {
+                const msg = `[economia] Cooldown real detectado para ${ecoEvent.command}: ${ecoEvent.seconds}s (+2s margen)`;
+                console.log(`[sidecar]${msg}`);
+                broadcastStateSummary(`Economía ${ecoEvent.command} en espera (${ecoEvent.seconds + 2}s)`);
+            } else if (ecoEvent.type === "reward") {
+                const label = ecoEvent.command || "economía";
+                console.log(`[sidecar][economia] Recompensa ${label}: +¥${ecoEvent.amount}`);
+                broadcastStateSummary(`Economía ${label}: +¥${ecoEvent.amount}`);
+            }
+            return;
+        }
+
         // Detección pasiva para el Radar de Personajes
         const winfoData = parseWinfoResponse(trimmedText);
         if (winfoData) {
@@ -1982,6 +1999,26 @@ function startAutonomousLoops() {
             broadcast({type: "event_logged", event: evt});
             broadcastStateSummary("⚠️ Sin respuesta tras #rw en 40s");
         }
+
+        // 4) Automatización de economía (solo si no hay trabajo prioritario de Gacha pendiente)
+        const ecoCfg = configMgr.data.economy;
+        if (ecoCfg && ecoCfg.enabled === true && !auto.dry_run) {
+            const hasPendingGachaWork =
+                isWaitingReply() ||
+                Boolean(activeLending) ||
+                Boolean(activeAnimeWishlistClaim) ||
+                activeAnimeWishlistClaims.size > 0;
+            const ecoCmd = economyEngine.getNextEconomyCommand(ecoCfg, Date.now(), hasPendingGachaWork);
+            if (ecoCmd) {
+                const sent = await throttledSend(groupJid, {text: ecoCmd});
+                if (sent) {
+                    economyEngine.markCommandSent(ecoCmd, Date.now(), ecoCfg);
+                    console.log(`[sidecar][economia] Enviado: ${ecoCmd}`);
+                    broadcastStateSummary(`Economía enviado: ${ecoCmd}`);
+                    return;
+                }
+            }
+        }
     }, 1500);
 
     // Loop de cola de Harem (#wimage) con jitter
@@ -2615,6 +2652,7 @@ module.exports = {
     characterRegistryMgr,
     evaluateClaimDecision,
     evaluateTradeProposal,
+    economyEngine,
     visionAdapter,
     handleBotCommand,
     handleOwnerCommand,

@@ -1,0 +1,139 @@
+// Motor y scheduler de economía para Nagato / luis Bot (#daily, #dep all, #w, #slut, #crime)
+// Respeta cooldowns reales (+2s de margen), batching de #dep all (60 min por defecto) y prioridad absoluta al Gacha.
+
+const { parseEconomyCooldown, parseEconomyReward } = require("../parsers/economyParser.js");
+
+const COOLDOWN_MARGIN_SEC = 2;
+
+const BASE_COOLDOWNS_SEC = {
+    "#w": 60,
+    "#slut": 240,
+    "#crime": 300,
+    "#daily": 86400,
+};
+
+const DISPATCH_ORDER = [
+    { command: "#daily", configKey: "auto_daily" },
+    { command: "#dep all", configKey: "auto_deposit" },
+    { command: "#w", configKey: "auto_work" },
+    { command: "#slut", configKey: "auto_slut" },
+    { command: "#crime", configKey: "auto_crime" },
+];
+
+class EconomyEngine {
+    constructor() {
+        this.nextAllowedAt = {
+            "#daily": 0,
+            "#dep all": 0,
+            "#w": 0,
+            "#slut": 0,
+            "#crime": 0,
+        };
+        this.lastSentAt = {};
+        this.lastReward = null;
+    }
+
+    /**
+     * Marca un comando como enviado y programa su cooldown base + 2s de margen.
+     * @param {string} command
+     * @param {number} [nowMs]
+     * @param {object} [economyCfg]
+     */
+    markCommandSent(command, nowMs = Date.now(), economyCfg = {}) {
+        const cmd = command === "#work" ? "#w" : command;
+        this.lastSentAt[cmd] = nowMs;
+
+        if (cmd === "#dep all") {
+            const intervalMin = Number(economyCfg.deposit_interval_min);
+            const effectiveMin = Number.isFinite(intervalMin) && intervalMin > 0 ? intervalMin : 60;
+            this.nextAllowedAt["#dep all"] = nowMs + effectiveMin * 60_000;
+            return;
+        }
+
+        const baseSec = BASE_COOLDOWNS_SEC[cmd];
+        if (typeof baseSec === "number") {
+            this.nextAllowedAt[cmd] = nowMs + (baseSec + COOLDOWN_MARGIN_SEC) * 1000;
+        }
+    }
+
+    /**
+     * Procesa una respuesta de Nagato para actualizar cooldowns reales (+2s) o registrar recompensas.
+     * @param {string} text
+     * @param {number} [nowMs]
+     * @returns {object | null}
+     */
+    handleEconomyMessage(text, nowMs = Date.now()) {
+        const cd = parseEconomyCooldown(text);
+        if (cd && cd.command in this.nextAllowedAt) {
+            const nextAt = nowMs + (cd.seconds + COOLDOWN_MARGIN_SEC) * 1000;
+            this.nextAllowedAt[cd.command] = nextAt;
+            return {
+                type: "cooldown",
+                command: cd.command,
+                seconds: cd.seconds,
+                nextAllowedAt: nextAt,
+            };
+        }
+
+        const reward = parseEconomyReward(text);
+        if (reward) {
+            this.lastReward = { ...reward, at: nowMs };
+            if (reward.command === "#daily") {
+                this.nextAllowedAt["#daily"] = nowMs + (BASE_COOLDOWNS_SEC["#daily"] + COOLDOWN_MARGIN_SEC) * 1000;
+            }
+            return {
+                type: "reward",
+                command: reward.command,
+                amount: reward.amount,
+            };
+        }
+
+        return null;
+    }
+
+    /**
+     * Devuelve el siguiente comando de economía listo para despachar (máximo uno por tick),
+     * o null si está desactivado, todos en cooldown, o hay trabajo prioritario de Gacha pendiente.
+     * @param {object} economyCfg
+     * @param {number} [nowMs]
+     * @param {boolean} [hasPendingGachaWork]
+     * @returns {string | null}
+     */
+    getNextEconomyCommand(economyCfg, nowMs = Date.now(), hasPendingGachaWork = false) {
+        if (!economyCfg || economyCfg.enabled !== true) return null;
+        if (hasPendingGachaWork) return null;
+
+        for (const entry of DISPATCH_ORDER) {
+            if (economyCfg[entry.configKey] !== true) continue;
+            const readyAt = this.nextAllowedAt[entry.command] || 0;
+            if (nowMs >= readyAt) {
+                return entry.command;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resumen serializable para el dashboard WebSocket.
+     * @param {number} [nowMs]
+     */
+    getStatus(nowMs = Date.now()) {
+        const cooldowns = {};
+        for (const cmd of Object.keys(this.nextAllowedAt)) {
+            const remMs = (this.nextAllowedAt[cmd] || 0) - nowMs;
+            cooldowns[cmd] = remMs > 0 ? Math.ceil(remMs / 1000) : 0;
+        }
+        return {
+            cooldowns,
+            lastReward: this.lastReward,
+        };
+    }
+}
+
+module.exports = {
+    COOLDOWN_MARGIN_SEC,
+    BASE_COOLDOWNS_SEC,
+    DISPATCH_ORDER,
+    EconomyEngine,
+};
