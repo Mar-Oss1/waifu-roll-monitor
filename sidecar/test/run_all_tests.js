@@ -4044,6 +4044,90 @@ async function itAsync(name, fn) {
         }
     });
 
+    await it("rwImageError: detects exact Nagato error without contaminating roll parsers, retries up to 3 times, and resets on valid roll", async () => {
+        const {
+            parseRwImageError,
+            getRwImageErrorRetries,
+            resetRwImageErrorState,
+            setEconomyBlockedUntil,
+        } = require("../sidecar.js");
+        const errText = "《✧》 Ha ocurrido un error con la imagen del personaje 76e8a6df, si el problema persiste, reporta el error con #report";
+
+        // Parsing exacto y no contaminación
+        assert.deepStrictEqual(parseRwImageError(errText), {
+            isImageError: true,
+            characterId: "76e8a6df",
+        });
+        assert.strictEqual(parseRwImageError("Hola grupo"), null);
+        assert.strictEqual(parseRollText(errText, "msg-img-err", "Nagato"), null);
+        assert.deepStrictEqual(parseCharacterList(errText), []);
+
+        const prevGroup = getGroupJid();
+        const prevAuto = JSON.parse(JSON.stringify(configMgr.data.automation || {}));
+        const prevNextRoll = claimRegistry.nextRollAt;
+        const sentMessages = [];
+        const testGroup = "120363000000055555@g.us";
+        setGroupJid(testGroup);
+        setMonitorActive(true);
+        resetRwImageErrorState();
+        setMockSock({
+            user: { id: "5215500000000@s.whatsapp.net" },
+            sendMessage: async (jid, content) => {
+                sentMessages.push({ jid, content });
+                return { key: { id: "img-err-retry-" + Date.now() + "-" + sentMessages.length } };
+            },
+        });
+        try {
+            configMgr.data.automation = {
+                ...configMgr.data.automation,
+                enabled: true,
+                dry_run: false,
+                roll_command: "#rw",
+                rw_image_error_retry_ms: 40,
+            };
+
+            // 3 errores consecutivos -> debe reintentar 3 veces y limpiar nextRollAt cada vez
+            for (let i = 1; i <= 3; i++) {
+                claimRegistry.nextRollAt = Date.now() + 900_000;
+                await processIncomingGroupMessage({
+                    key: { id: `msg-img-err-${i}-${Date.now()}`, remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                    pushName: "Nagato",
+                    message: { conversation: errText },
+                });
+                assert.strictEqual(claimRegistry.nextRollAt, 0, `nextRollAt must be cleared on image error #${i}`);
+                assert.strictEqual(getRwImageErrorRetries(), i);
+                await new Promise((r) => setTimeout(r, 90));
+            }
+            assert.strictEqual(sentMessages.filter((m) => m.content?.text === "#rw").length, 3, "Expected exactly 3 automatic #rw retries");
+
+            // 4to error consecutivo -> debe cortar (NO reintentar)
+            await processIncomingGroupMessage({
+                key: { id: `msg-img-err-4-${Date.now()}`, remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "Nagato",
+                message: { conversation: errText },
+            });
+            await new Promise((r) => setTimeout(r, 90));
+            assert.strictEqual(sentMessages.filter((m) => m.content?.text === "#rw").length, 3, "4th consecutive error must NOT trigger another retry");
+
+            // Un roll válido resetea el contador de reintentos a 0
+            await processIncomingGroupMessage({
+                key: { id: `msg-valid-roll-${Date.now()}`, remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "Nagato",
+                message: {
+                    conversation: "Nombre » Rem\nGénero » Mujer\nValor » 12,000\nEstado » Libre\nFuente » Re:Zero",
+                },
+            });
+            assert.strictEqual(getRwImageErrorRetries(), 0, "Valid roll must reset image error retry counter");
+        } finally {
+            resetRwImageErrorState();
+            setEconomyBlockedUntil(0);
+            claimRegistry.nextRollAt = prevNextRoll;
+            configMgr.data.automation = prevAuto;
+            setGroupJid(prevGroup);
+            setMockSock(null);
+        }
+    });
+
     console.log("\n=========================================");
     console.log(`FINAL RESULTS: ${passed}/${total} TESTS PASSED`);
     console.log("=========================================\n");

@@ -10,9 +10,19 @@ const {
 } = require("../utils/text.js");
 const { isEconomyMessage } = require("./economyParser.js");
 
+function parseRwImageError(text) {
+    if (!text || typeof text !== "string") return null;
+    const match = /Ha\s+ocurrido\s+un\s+error\s+con\s+la\s+imagen\s+del\s+personaje(?:\s+([a-z0-9_-]+))?/i.exec(text);
+    if (!match) return null;
+    return {
+        isImageError: true,
+        characterId: match[1] || null,
+    };
+}
+
 function parseRollText(text, msgId = "", author = "") {
     if (!text || typeof text !== "string") return null;
-    if (isEconomyMessage(text)) return null;
+    if (isEconomyMessage(text) || parseRwImageError(text)) return null;
     const fields = {};
 
     for (const rawLine of text.split(/\r?\n/)) {
@@ -67,6 +77,7 @@ function parseCharacterList(texto, options = {}) {
     // Ignorar por completo alertas de radar, notificaciones de trade, alertas de wishlist, mensajes de economía o mensajes propios del bot
     if (
         isEconomyMessage(texto) ||
+        parseRwImageError(texto) ||
         /¡?RADAR:\s*OPORTUNIDAD/i.test(texto) ||
         /solicitud\s+de\s+intercambio/i.test(texto) ||
         /¡?Intercambio\s+(?:aceptado|rechazado)!?/i.test(texto) ||
@@ -383,4 +394,5 @@ module.exports = {
     parseTimeStringSeconds,
     parseRollCooldownSeconds,
     parseGinfoResponse,
+    parseRwImageError,
 };

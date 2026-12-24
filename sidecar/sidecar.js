@@ -140,6 +140,7 @@ const {
     parseTimeStringSeconds,
     parseRollCooldownSeconds,
     parseGinfoResponse,
+    parseRwImageError,
 } = require("./parsers/rollParsers.js");
 const {
     formatEventOwn,
@@ -309,6 +310,10 @@ let pendingSince = 0;
 let lastGinfoSentAt = 0;
 let ginfoWindowUntil = 0;
 let rwSentAt = 0;
+let rwImageErrorRetries = 0;
+let rwImageErrorRetryTimer = null;
+const RW_IMAGE_ERROR_MAX_RETRIES = 3;
+const RW_IMAGE_ERROR_RETRY_DELAY_MS = 3500;
 let inFlightImmediateClaim = false;
 let economyBlockedUntil = 0;
 const ECONOMY_POST_ROLL_PAUSE_MS = 2000;
@@ -1141,6 +1146,65 @@ async function processIncomingGroupMessage(m) {
             return;
         }
 
+        // Error de imagen de Nagato tras #rw: limpiar pending/cooldown y reintentar (máx 3 consecutivos)
+        const rwImgErr = parseRwImageError(trimmedText);
+        if (rwImgErr) {
+            clearPending();
+            claimRegistry.nextRollAt = 0;
+            if (rwImageErrorRetryTimer) {
+                clearTimeout(rwImageErrorRetryTimer);
+                rwImageErrorRetryTimer = null;
+            }
+            const autoCfg = configMgr.data.automation || {};
+            const idLabel = rwImgErr.characterId ? ` (${rwImgErr.characterId})` : "";
+            if (rwImageErrorRetries >= RW_IMAGE_ERROR_MAX_RETRIES) {
+                console.warn(`[sidecar][rw-retry] ⚠️ Error de imagen de #rw${idLabel}. Tope de ${RW_IMAGE_ERROR_MAX_RETRIES} reintentos consecutivos alcanzado.`);
+                const evt = claimRegistry.logEvent(
+                    "rw_image_error_limit",
+                    `Error de imagen en #rw${idLabel}: tope de ${RW_IMAGE_ERROR_MAX_RETRIES} reintentos alcanzado.`
+                );
+                broadcast({ type: "event_logged", event: evt });
+                broadcastStateSummary(`#rw error de imagen${idLabel} (tope ${RW_IMAGE_ERROR_MAX_RETRIES}/${RW_IMAGE_ERROR_MAX_RETRIES})`);
+                return;
+            }
+
+            rwImageErrorRetries += 1;
+            const retryNum = rwImageErrorRetries;
+            const delayMs = typeof autoCfg.rw_image_error_retry_ms === "number" && autoCfg.rw_image_error_retry_ms >= 0
+                ? autoCfg.rw_image_error_retry_ms
+                : RW_IMAGE_ERROR_RETRY_DELAY_MS;
+            economyBlockedUntil = Math.max(economyBlockedUntil, Date.now() + delayMs + ECONOMY_POST_ROLL_PAUSE_MS);
+            console.warn(`[sidecar][rw-retry] ⚠️ Error de imagen de #rw${idLabel}. Reintentando (${retryNum}/${RW_IMAGE_ERROR_MAX_RETRIES}) en ${(delayMs / 1000).toFixed(1)}s...`);
+            const evt = claimRegistry.logEvent(
+                "rw_image_error_retry",
+                `Error de imagen en #rw${idLabel}. Reintento ${retryNum}/${RW_IMAGE_ERROR_MAX_RETRIES} en ${(delayMs / 1000).toFixed(1)}s.`
+            );
+            broadcast({ type: "event_logged", event: evt });
+            broadcastStateSummary(`#rw error de imagen${idLabel}; reintento ${retryNum}/${RW_IMAGE_ERROR_MAX_RETRIES}`);
+
+            if (!autoCfg.dry_run) {
+                rwImageErrorRetryTimer = setTimeout(async () => {
+                    rwImageErrorRetryTimer = null;
+                    const curAuto = configMgr.data.automation || {};
+                    if (!connected || !groupJid || curAuto.dry_run) return;
+                    if (activeLending || activeAnimeWishlistClaim || activeAnimeWishlistClaims.size > 0) return;
+                    const rollCmd = curAuto.roll_command || "#rw";
+                    const sent = await throttledSend(groupJid, { text: rollCmd });
+                    if (sent) {
+                        setPending(rollCmd);
+                        rwSentAt = Date.now();
+                        economyBlockedUntil = rwSentAt + ECONOMY_RW_GUARD_MS;
+                        rollSeenAfterRw = false;
+                        canaryWarned = false;
+                        const sentEvt = claimRegistry.logEvent("roll_sent", `${rollCmd} reintentado tras error de imagen (${retryNum}/${RW_IMAGE_ERROR_MAX_RETRIES})`);
+                        broadcast({ type: "event_logged", event: sentEvt });
+                        broadcastStateSummary(`${rollCmd} reintento ${retryNum}/${RW_IMAGE_ERROR_MAX_RETRIES}`);
+                    }
+                }, delayMs);
+            }
+            return;
+        }
+
         // Detección pasiva para el Radar de Personajes
         const winfoData = parseWinfoResponse(trimmedText);
         if (winfoData) {
@@ -1655,6 +1719,11 @@ async function processIncomingGroupMessage(m) {
     }
 
     rollSeenAfterRw = true;
+    rwImageErrorRetries = 0;
+    if (rwImageErrorRetryTimer) {
+        clearTimeout(rwImageErrorRetryTimer);
+        rwImageErrorRetryTimer = null;
+    }
     const ownRoll = isOwnRoll(quoted?.sender, quoted?.text);
     if (ownRoll && pendingCommand === auto.roll_command) {
         clearPending();
@@ -2694,6 +2763,7 @@ module.exports = {
     classifyGender,
     isRollStateClaimed,
     parseRollText,
+    parseRwImageError,
     parseProtectionWaitSeconds,
     parseHaremText,
     parseCharacterList,
@@ -2722,6 +2792,14 @@ module.exports = {
     setEconomyBlockedUntil: (val) => { economyBlockedUntil = Number(val) || 0; },
     getInFlightImmediateClaim: () => inFlightImmediateClaim,
     setInFlightImmediateClaim: (val) => { inFlightImmediateClaim = Boolean(val); },
+    getRwImageErrorRetries: () => rwImageErrorRetries,
+    resetRwImageErrorState: () => {
+        rwImageErrorRetries = 0;
+        if (rwImageErrorRetryTimer) {
+            clearTimeout(rwImageErrorRetryTimer);
+            rwImageErrorRetryTimer = null;
+        }
+    },
     visionAdapter,
     handleBotCommand,
     handleOwnerCommand,
