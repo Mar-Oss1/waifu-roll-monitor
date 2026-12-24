@@ -3714,19 +3714,19 @@ async function itAsync(name, fn) {
             "#buy 1"
         );
 
-        // Cooldown devuelto por Nagato (+2s margen) para #buy 1
+        // Cooldown devuelto por Nagato (+1s margen para #buy 1)
         const cdEvt = engineUnknown.handleEconomyMessage(
             "Debes esperar 12 minutos 30 segundos para usar #buy 1 de nuevo.",
             baseNow + 70 * 60_000
         );
         assert.ok(cdEvt && cdEvt.type === "cooldown" && cdEvt.command === "#buy 1");
-        assert.strictEqual(cdEvt.nextAllowedAt, baseNow + 70 * 60_000 + (750 + 2) * 1000);
+        assert.strictEqual(cdEvt.nextAllowedAt, baseNow + 70 * 60_000 + (750 + 1) * 1000);
         assert.strictEqual(
-            engineUnknown.getNextEconomyCommand(buyCfg, baseNow + 70 * 60_000 + 751_000, false, { rwCooldownActive: true }),
+            engineUnknown.getNextEconomyCommand(buyCfg, baseNow + 70 * 60_000 + 750_000, false, { rwCooldownActive: true }),
             null
         );
         assert.strictEqual(
-            engineUnknown.getNextEconomyCommand(buyCfg, baseNow + 70 * 60_000 + 752_000, false, { rwCooldownActive: true }),
+            engineUnknown.getNextEconomyCommand(buyCfg, baseNow + 70 * 60_000 + 751_000, false, { rwCooldownActive: true }),
             "#buy 1"
         );
     });
@@ -3847,6 +3847,196 @@ async function itAsync(name, fn) {
         } finally {
             setInFlightImmediateClaim(false);
             setEconomyBlockedUntil(0);
+            configMgr.data.economy = prevEco;
+            configMgr.data.automation = prevAuto;
+            setGroupJid(prevGroup);
+            setMockSock(null);
+        }
+    });
+
+    it("economyParser & economyEngine: exact Nagato #buy 1 messages (success, cooldown+1s, insufficient_funds) and >600s rw rule", () => {
+        const {
+            parseBuyRwResetResponse,
+            parseEconomyCooldown,
+            parseEconomyReward,
+        } = require("../parsers/economyParser.js");
+        const { EconomyEngine } = require("../engines/economyEngine.js");
+
+        const successMsg = "✐ Compraste un reinicio de rw por *¥50,000 Coins*.\n> Ya puedes usar *#rw*.";
+        const cooldownMsg = "《✧》 Ya compraste un reinicio de rw en las últimas 4 horas.\n> Podrás comprar otro en *3 horas 56 minutos 25 segundos*.";
+        const noFundsMsg = "《✧》 No tienes suficientes *Coins* para comprarlo.\n> Cuesta *¥50,000 Coins* y tienes *¥27,645 Coins*.";
+
+        // No contaminan parsers de Gacha ni parseEconomyReward
+        for (const msg of [successMsg, cooldownMsg, noFundsMsg]) {
+            assert.strictEqual(parseRollText(msg, "m-buy", "Nagato"), null);
+            assert.deepStrictEqual(parseCharacterList(msg), []);
+            assert.strictEqual(parseEconomyReward(msg), null);
+        }
+
+        // Parsing exacto
+        assert.deepStrictEqual(parseBuyRwResetResponse(successMsg), {
+            command: "#buy 1",
+            status: "success",
+            cost: 50000,
+        });
+        const expectedCdSec = 3 * 3600 + 56 * 60 + 25; // 14185s
+        assert.deepStrictEqual(parseBuyRwResetResponse(cooldownMsg), {
+            command: "#buy 1",
+            status: "cooldown",
+            seconds: expectedCdSec,
+        });
+        assert.deepStrictEqual(parseEconomyCooldown(cooldownMsg), {
+            command: "#buy 1",
+            seconds: expectedCdSec,
+        });
+        assert.deepStrictEqual(parseBuyRwResetResponse(noFundsMsg), {
+            command: "#buy 1",
+            status: "insufficient_funds",
+            insufficientFunds: true,
+            cost: 50000,
+            balance: 27645,
+        });
+
+        // Regla estricta rwRemainingSec > 600 y claim disponible
+        const engine = new EconomyEngine();
+        const baseNow = 5_000_000;
+        const cfg = {
+            enabled: true,
+            auto_buy_rw_reset: true,
+            auto_work: false,
+            auto_daily: false,
+            auto_deposit: false,
+            buy_rw_reset_interval_min: 240,
+        };
+        assert.strictEqual(
+            engine.getNextEconomyCommand(cfg, baseNow, false, { rwCooldownActive: true, rwRemainingSec: 120, claimAvailable: true, rwRecentlySent: true }),
+            null,
+            "Must NOT buy #buy 1 when rwRemainingSec <= 600 (120s)"
+        );
+        assert.strictEqual(
+            engine.getNextEconomyCommand(cfg, baseNow, false, { rwCooldownActive: true, rwRemainingSec: 600, claimAvailable: true, rwRecentlySent: true }),
+            null,
+            "Must NOT buy #buy 1 when rwRemainingSec === 600"
+        );
+        assert.strictEqual(
+            engine.getNextEconomyCommand(cfg, baseNow, false, { rwCooldownActive: true, rwRemainingSec: 601, claimAvailable: false, rwRecentlySent: true }),
+            null,
+            "Must NOT buy #buy 1 when claim is on cooldown"
+        );
+        assert.strictEqual(
+            engine.getNextEconomyCommand(cfg, baseNow, false, { rwCooldownActive: true, rwRemainingSec: 601, claimAvailable: true, rwRecentlySent: true }),
+            "#buy 1"
+        );
+
+        // Cooldown con asteriscos aplica exactamente +1s
+        const cdRes = engine.handleEconomyMessage(cooldownMsg, baseNow, cfg);
+        assert.strictEqual(cdRes.type, "cooldown");
+        assert.strictEqual(cdRes.nextAllowedAt, baseNow + (expectedCdSec + 1) * 1000);
+        assert.strictEqual(
+            engine.getNextEconomyCommand(cfg, baseNow + expectedCdSec * 1000, false, { rwCooldownActive: true, rwRemainingSec: 900, claimAvailable: true, rwRecentlySent: true }),
+            null
+        );
+        assert.strictEqual(
+            engine.getNextEconomyCommand(cfg, baseNow + (expectedCdSec + 1) * 1000, false, { rwCooldownActive: true, rwRemainingSec: 900, claimAvailable: true, rwRecentlySent: true }),
+            "#buy 1"
+        );
+
+        // Sin fondos pausa #buy 1 por 30 min y activa farmeo seguro solo en memoria (sin mutar cfg)
+        const cfgSnapshot = JSON.stringify(cfg);
+        const engineFunds = new EconomyEngine();
+        const noFundsRes = engineFunds.handleEconomyMessage(noFundsMsg, baseNow, cfg);
+        assert.strictEqual(noFundsRes.insufficientFunds, true);
+        assert.strictEqual(noFundsRes.cost, 50000);
+        assert.strictEqual(noFundsRes.balance, 27645);
+        assert.strictEqual(noFundsRes.nextAllowedAt, baseNow + 30 * 60_000);
+        assert.strictEqual(engineFunds.tempFarmingActive, true);
+        assert.strictEqual(JSON.stringify(cfg), cfgSnapshot, "Temp farming must NOT mutate economyCfg / bot_config.json");
+        assert.strictEqual(
+            engineFunds.getNextEconomyCommand(cfg, baseNow + 5000, false, { rwCooldownActive: true, rwRemainingSec: 900, claimAvailable: true, rwRecentlySent: true }),
+            "#daily",
+            "Temp farming should dispatch #daily even though cfg.auto_daily is false"
+        );
+        engineFunds.markCommandSent("#daily", baseNow + 5000, cfg);
+        assert.strictEqual(
+            engineFunds.getNextEconomyCommand(cfg, baseNow + 7000, false, { rwCooldownActive: true, rwRemainingSec: 900, claimAvailable: true, rwRecentlySent: true }),
+            "#dep all",
+            "Temp farming should dispatch #dep all even though cfg.auto_deposit is false"
+        );
+        engineFunds.markCommandSent("#dep all", baseNow + 7000, cfg);
+        assert.strictEqual(
+            engineFunds.getNextEconomyCommand(cfg, baseNow + 9000, false, { rwCooldownActive: true, rwRemainingSec: 900, claimAvailable: true, rwRecentlySent: true }),
+            "#w",
+            "Temp farming should dispatch #w even though cfg.auto_work is false"
+        );
+    });
+
+    await it("sidecar integration: #buy 1 success waits 2s, clears #rw cooldown and sends #rw; cooldown/no-funds do NOT send #rw", async () => {
+        const { economyEngine, setEconomyBlockedUntil } = require("../sidecar.js");
+        const prevGroup = getGroupJid();
+        const prevEco = JSON.parse(JSON.stringify(configMgr.data.economy || {}));
+        const prevAuto = JSON.parse(JSON.stringify(configMgr.data.automation || {}));
+        const prevNextRoll = claimRegistry.nextRollAt;
+        const sentMessages = [];
+        const testGroup = "120363000000066666@g.us";
+        setGroupJid(testGroup);
+        setMonitorActive(true);
+        setMockSock({
+            user: { id: "5215500000000@s.whatsapp.net" },
+            sendMessage: async (jid, content) => {
+                sentMessages.push({ jid, content, at: Date.now() });
+                return { key: { id: "buy-int-" + Date.now() + "-" + sentMessages.length } };
+            },
+        });
+        try {
+            configMgr.data.automation = {
+                ...configMgr.data.automation,
+                enabled: true,
+                dry_run: false,
+                roll_command: "#rw",
+            };
+            configMgr.data.economy = {
+                ...configMgr.data.economy,
+                enabled: true,
+                auto_buy_rw_reset: true,
+                auto_work: false,
+                auto_daily: false,
+                auto_deposit: false,
+                buy_rw_reset_interval_min: 240,
+            };
+            const ecoBeforeJson = JSON.stringify(configMgr.data.economy);
+            claimRegistry.nextRollAt = Date.now() + 900_000;
+
+            // Cooldown y sin fondos NO disparan #rw
+            await processIncomingGroupMessage({
+                key: { id: "msg-buy-cd-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "Nagato",
+                message: { conversation: "《✧》 Ya compraste un reinicio de rw en las últimas 4 horas.\n> Podrás comprar otro en *3 horas 56 minutos 25 segundos*." },
+            });
+            await processIncomingGroupMessage({
+                key: { id: "msg-buy-nf-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "Nagato",
+                message: { conversation: "《✧》 No tienes suficientes *Coins* para comprarlo.\n> Cuesta *¥50,000 Coins* y tienes *¥27,645 Coins*." },
+            });
+            assert.strictEqual(sentMessages.filter((m) => m.content?.text === "#rw").length, 0, "Cooldown/insufficient_funds must NOT send #rw");
+            assert.strictEqual(JSON.stringify(configMgr.data.economy), ecoBeforeJson, "Insufficient funds temp farming must NOT modify configMgr.data.economy");
+
+            // Compra exitosa espera ~2s, limpia nextRollAt y envía #rw
+            const startTs = Date.now();
+            await processIncomingGroupMessage({
+                key: { id: "msg-buy-ok-" + Date.now(), remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "Nagato",
+                message: { conversation: "✐ Compraste un reinicio de rw por *¥50,000 Coins*.\n> Ya puedes usar *#rw*." },
+            });
+            const rwMsgs = sentMessages.filter((m) => m.content?.text === "#rw");
+            assert.strictEqual(rwMsgs.length, 1, "Successful #buy 1 must send #rw once");
+            assert.ok(rwMsgs[0].at - startTs >= 1900, `Expected ~2s delay before #rw, got ${rwMsgs[0].at - startTs}ms`);
+            assert.strictEqual(claimRegistry.nextRollAt, 0, "claimRegistry.nextRollAt must be cleared after successful #buy 1");
+            assert.strictEqual(economyEngine.tempFarmingActive, false, "tempFarmingActive must clear on successful #buy 1");
+        } finally {
+            setEconomyBlockedUntil(0);
+            economyEngine.tempFarmingActive = false;
+            economyEngine.tempFarmingUntil = 0;
+            claimRegistry.nextRollAt = prevNextRoll;
             configMgr.data.economy = prevEco;
             configMgr.data.automation = prevAuto;
             setGroupJid(prevGroup);

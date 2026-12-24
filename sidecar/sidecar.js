@@ -1100,13 +1100,39 @@ async function processIncomingGroupMessage(m) {
     const isIgnoredRadarText = /¡RADAR:\s*OPORTUNIDAD\s*EN\s*WISHLIST!|¡ALERTA\s*DE\s*(?:ANIME\s*)?WISHLIST!|solicitud\s+de\s+intercambio|¡?Intercambio\s+(?:aceptado|rechazado)!?/i.test(trimmedText);
 
     if (!isBotSender && !isIgnoredRadarText) {
-        // Respuestas de economía de Nagato (#w, #slut, #crime, #daily): actualizar cooldowns y cortar flujo Gacha
-        const ecoEvent = economyEngine.handleEconomyMessage(trimmedText);
+        // Respuestas de economía de Nagato (#w, #slut, #crime, #daily, #buy 1): actualizar cooldowns y cortar flujo Gacha
+        const ecoEvent = economyEngine.handleEconomyMessage(trimmedText, Date.now(), configMgr.data.economy);
         if (ecoEvent) {
-            if (ecoEvent.type === "cooldown") {
-                const msg = `[economia] Cooldown real detectado para ${ecoEvent.command}: ${ecoEvent.seconds}s (+2s margen)`;
+            if (ecoEvent.type === "buy_rw_reset_success") {
+                console.log(`[sidecar][economia] #buy 1 confirmado (costo: ¥${ecoEvent.cost || "?"}). Enviando #rw en 2s...`);
+                broadcastStateSummary("Reinicio de #rw comprado; enviando #rw en 2s");
+                economyBlockedUntil = Math.max(economyBlockedUntil, Date.now() + ECONOMY_RW_GUARD_MS);
+                await sleep(2000);
+                claimRegistry.nextRollAt = 0;
+                claimRegistry.save();
+                const autoCfg = configMgr.data.automation || {};
+                if (!autoCfg.dry_run && connected && groupJid) {
+                    const rollCmd = autoCfg.roll_command || "#rw";
+                    const sent = await throttledSend(groupJid, { text: rollCmd });
+                    if (sent) {
+                        setPending(rollCmd);
+                        rwSentAt = Date.now();
+                        economyBlockedUntil = rwSentAt + ECONOMY_RW_GUARD_MS;
+                        rollSeenAfterRw = false;
+                        canaryWarned = false;
+                        const evt = claimRegistry.logEvent("roll_sent", `${rollCmd} enviado tras #buy 1`);
+                        broadcast({ type: "event_logged", event: evt });
+                        broadcastStateSummary(`${rollCmd} enviado tras #buy 1`);
+                    }
+                }
+            } else if (ecoEvent.type === "insufficient_funds") {
+                console.log(`[sidecar][economia] #buy 1 sin fondos (cuesta ¥${ecoEvent.cost}, tienes ¥${ecoEvent.balance}). Pausado 30m y farmeo seguro activado en memoria.`);
+                broadcastStateSummary(`#buy 1 sin fondos (¥${ecoEvent.balance}/${ecoEvent.cost}) - farmeo seguro 30m`);
+            } else if (ecoEvent.type === "cooldown") {
+                const margin = ecoEvent.command === "#buy 1" ? 1 : 2;
+                const msg = `[economia] Cooldown real detectado para ${ecoEvent.command}: ${ecoEvent.seconds}s (+${margin}s margen)`;
                 console.log(`[sidecar]${msg}`);
-                broadcastStateSummary(`Economía ${ecoEvent.command} en espera (${ecoEvent.seconds + 2}s)`);
+                broadcastStateSummary(`Economía ${ecoEvent.command} en espera (${ecoEvent.seconds + margin}s)`);
             } else if (ecoEvent.type === "reward") {
                 const label = ecoEvent.command || "economía";
                 console.log(`[sidecar][economia] Recompensa ${label}: +¥${ecoEvent.amount}`);
@@ -1967,13 +1993,14 @@ async function runEconomyTick(nowMs = Date.now()) {
         Boolean(activeAnimeWishlistClaim) ||
         activeAnimeWishlistClaims.size > 0;
     const claimAvailable = getClaimCooldownRemainingSec() <= 0;
-    const rwCooldownActive = getNextRollRemainingSec() > 0;
+    const rwRemainingSec = getNextRollRemainingSec();
+    const rwCooldownActive = rwRemainingSec > 0;
     const rwRecentlySent = rwSentAt > 0 && nowMs - rwSentAt >= ECONOMY_POST_ROLL_PAUSE_MS;
     const ecoCmd = economyEngine.getNextEconomyCommand(
         ecoCfg,
         nowMs,
         hasPendingGachaWork,
-        { rwCooldownActive, claimAvailable, rwRecentlySent }
+        { rwCooldownActive, rwRemainingSec, claimAvailable, rwRecentlySent }
     );
     if (!ecoCmd) return null;
 
