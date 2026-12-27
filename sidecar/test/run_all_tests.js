@@ -3971,7 +3971,12 @@ async function itAsync(name, fn) {
     });
 
     await it("sidecar integration: #buy 1 success waits 2s, clears #rw cooldown and sends #rw; cooldown/no-funds do NOT send #rw", async () => {
-        const { economyEngine, setEconomyBlockedUntil } = require("../sidecar.js");
+        const {
+            economyEngine,
+            setEconomyBlockedUntil,
+            setLastRwSentAt,
+            setLastAnyGroupCmdSentAt,
+        } = require("../sidecar.js");
         const prevGroup = getGroupJid();
         const prevEco = JSON.parse(JSON.stringify(configMgr.data.economy || {}));
         const prevAuto = JSON.parse(JSON.stringify(configMgr.data.automation || {}));
@@ -3980,6 +3985,9 @@ async function itAsync(name, fn) {
         const testGroup = "120363000000066666@g.us";
         setGroupJid(testGroup);
         setMonitorActive(true);
+        setLastRwSentAt(0);
+        setLastAnyGroupCmdSentAt(0);
+        setEconomyBlockedUntil(0);
         setMockSock({
             user: { id: "5215500000000@s.whatsapp.net" },
             sendMessage: async (jid, content) => {
@@ -4050,6 +4058,8 @@ async function itAsync(name, fn) {
             getRwImageErrorRetries,
             resetRwImageErrorState,
             setEconomyBlockedUntil,
+            setLastRwSentAt,
+            setLastAnyGroupCmdSentAt,
         } = require("../sidecar.js");
         const errText = "《✧》 Ha ocurrido un error con la imagen del personaje 76e8a6df, si el problema persiste, reporta el error con #report";
 
@@ -4070,6 +4080,8 @@ async function itAsync(name, fn) {
         setGroupJid(testGroup);
         setMonitorActive(true);
         resetRwImageErrorState();
+        setLastRwSentAt(0);
+        setLastAnyGroupCmdSentAt(0);
         setMockSock({
             user: { id: "5215500000000@s.whatsapp.net" },
             sendMessage: async (jid, content) => {
@@ -4084,6 +4096,7 @@ async function itAsync(name, fn) {
                 dry_run: false,
                 roll_command: "#rw",
                 rw_image_error_retry_ms: 40,
+                rw_min_gap_ms: 0,
             };
 
             // 3 errores consecutivos -> debe reintentar 3 veces y limpiar nextRollAt cada vez
@@ -4120,6 +4133,109 @@ async function itAsync(name, fn) {
             assert.strictEqual(getRwImageErrorRetries(), 0, "Valid roll must reset image error retry counter");
         } finally {
             resetRwImageErrorState();
+            setEconomyBlockedUntil(0);
+            setLastRwSentAt(0);
+            setLastAnyGroupCmdSentAt(0);
+            claimRegistry.nextRollAt = prevNextRoll;
+            configMgr.data.automation = prevAuto;
+            setGroupJid(prevGroup);
+            setMockSock(null);
+        }
+    });
+
+    await it("sidecar race guards: sendRwCommand enforces 10s global gap; valid roll cancels image retry; #ginfo pauses during #c and for 5s after", async () => {
+        const {
+            sendRwCommand,
+            canSendGinfo,
+            resetRwImageErrorState,
+            setLastRwSentAt,
+            setLastAnyGroupCmdSentAt,
+            setGinfoBlockedUntil,
+            setInFlightImmediateClaim,
+            setEconomyBlockedUntil,
+        } = require("../sidecar.js");
+        const prevGroup = getGroupJid();
+        const prevAuto = JSON.parse(JSON.stringify(configMgr.data.automation || {}));
+        const prevNextRoll = claimRegistry.nextRollAt;
+        const sentMessages = [];
+        const testGroup = "120363000000044444@g.us";
+        setGroupJid(testGroup);
+        setMonitorActive(true);
+        resetRwImageErrorState();
+        setLastRwSentAt(0);
+        setLastAnyGroupCmdSentAt(0);
+        setGinfoBlockedUntil(0);
+        setInFlightImmediateClaim(false);
+        setEconomyBlockedUntil(0);
+        claimRegistry.nextRollAt = 0;
+        setMockSock({
+            user: { id: "5215500000000@s.whatsapp.net" },
+            sendMessage: async (jid, content) => {
+                sentMessages.push({ jid, content });
+                return { key: { id: "race-guard-" + Date.now() + "-" + sentMessages.length } };
+            },
+        });
+        try {
+            configMgr.data.automation = {
+                ...configMgr.data.automation,
+                enabled: true,
+                dry_run: false,
+                roll_command: "#rw",
+                rw_image_error_retry_ms: 80,
+                rw_min_gap_ms: 0,
+            };
+
+            // 1) Bloqueo global de 10s entre cualquier #rw (scheduler / #buy 1 / retry)
+            const t0 = Date.now();
+            const first = await sendRwCommand({ source: "scheduler", nowMs: t0 });
+            assert.strictEqual(first, true, "First #rw must send");
+            const secondTooSoon = await sendRwCommand({ source: "buy_rw_reset", nowMs: t0 + 5_000 });
+            assert.strictEqual(secondTooSoon, false, "Second #rw within 10s must be blocked");
+            const thirdAfter10s = await sendRwCommand({ source: "buy_rw_reset", nowMs: t0 + 10_000 });
+            assert.strictEqual(thirdAfter10s, true, "#rw after 10s gap must succeed");
+            assert.strictEqual(sentMessages.filter((m) => m.content?.text === "#rw").length, 2);
+
+            // 2) Si llega un roll válido antes de que dispare el timer de reintento por error de imagen, se cancela
+            const rwBeforeCancel = sentMessages.filter((m) => m.content?.text === "#rw").length;
+            await processIncomingGroupMessage({
+                key: { id: `msg-img-cancel-${Date.now()}`, remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "Nagato",
+                message: { conversation: "《✧》 Ha ocurrido un error con la imagen del personaje abc12345, si el problema persiste, reporta el error con #report" },
+            });
+            await processIncomingGroupMessage({
+                key: { id: `msg-roll-arrived-${Date.now()}`, remoteJid: testGroup, participant: "34699999999@s.whatsapp.net", fromMe: false },
+                pushName: "Nagato",
+                message: { conversation: "Nombre » Asuna\nGénero » Mujer\nValor » 15,000\nEstado » Libre\nFuente » Sword Art Online" },
+            });
+            await new Promise((r) => setTimeout(r, 140));
+            assert.strictEqual(sentMessages.filter((m) => m.content?.text === "#rw").length, rwBeforeCancel, "Valid roll must cancel pending image error retry");
+
+            // 3) #ginfo no se despacha con #c en vuelo, reclamo pendiente, 2s global gap, ni durante 5s post-#c
+            const now = Date.now() + 30_000;
+            setInFlightImmediateClaim(true);
+            setGinfoBlockedUntil(0);
+            setLastAnyGroupCmdSentAt(0);
+            assert.strictEqual(canSendGinfo(now), false, "#ginfo must wait while #c is in flight");
+            setInFlightImmediateClaim(false);
+
+            activeAnimeWishlistClaims.set("race-test-char", { timer: null, roll: { nombre: "Test" } });
+            assert.strictEqual(canSendGinfo(now), false, "#ginfo must wait while deferred claim is pending");
+            activeAnimeWishlistClaims.delete("race-test-char");
+
+            setLastAnyGroupCmdSentAt(now - 1500);
+            assert.strictEqual(canSendGinfo(now), false, "#ginfo must respect 2s global group command gap");
+
+            setLastAnyGroupCmdSentAt(now - 3000);
+            setGinfoBlockedUntil(now + 5000);
+            assert.strictEqual(canSendGinfo(now + 4999), false, "#ginfo must pause for full 5s after #c");
+            assert.strictEqual(canSendGinfo(now + 5000), true, "#ginfo may run after 5s post-#c pause");
+        } finally {
+            activeAnimeWishlistClaims.delete("race-test-char");
+            resetRwImageErrorState();
+            setLastRwSentAt(0);
+            setLastAnyGroupCmdSentAt(0);
+            setGinfoBlockedUntil(0);
+            setInFlightImmediateClaim(false);
             setEconomyBlockedUntil(0);
             claimRegistry.nextRollAt = prevNextRoll;
             configMgr.data.automation = prevAuto;

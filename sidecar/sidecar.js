@@ -310,10 +310,17 @@ let pendingSince = 0;
 let lastGinfoSentAt = 0;
 let ginfoWindowUntil = 0;
 let rwSentAt = 0;
+let lastRwSentAt = 0;
+let rwInFlight = false;
+const RW_MIN_GAP_MS = 10_000;
 let rwImageErrorRetries = 0;
 let rwImageErrorRetryTimer = null;
 const RW_IMAGE_ERROR_MAX_RETRIES = 3;
-const RW_IMAGE_ERROR_RETRY_DELAY_MS = 3500;
+const RW_IMAGE_ERROR_RETRY_DELAY_MS = 5000;
+let lastAnyGroupCmdSentAt = 0;
+const GLOBAL_CMD_MIN_GAP_MS = 2000;
+let ginfoBlockedUntil = 0;
+const POST_CLAIM_PAUSE_MS = 5000;
 let inFlightImmediateClaim = false;
 let economyBlockedUntil = 0;
 const ECONOMY_POST_ROLL_PAUSE_MS = 2000;
@@ -1115,21 +1122,10 @@ async function processIncomingGroupMessage(m) {
                 await sleep(2000);
                 claimRegistry.nextRollAt = 0;
                 claimRegistry.save();
-                const autoCfg = configMgr.data.automation || {};
-                if (!autoCfg.dry_run && connected && groupJid) {
-                    const rollCmd = autoCfg.roll_command || "#rw";
-                    const sent = await throttledSend(groupJid, { text: rollCmd });
-                    if (sent) {
-                        setPending(rollCmd);
-                        rwSentAt = Date.now();
-                        economyBlockedUntil = rwSentAt + ECONOMY_RW_GUARD_MS;
-                        rollSeenAfterRw = false;
-                        canaryWarned = false;
-                        const evt = claimRegistry.logEvent("roll_sent", `${rollCmd} enviado tras #buy 1`);
-                        broadcast({ type: "event_logged", event: evt });
-                        broadcastStateSummary(`${rollCmd} enviado tras #buy 1`);
-                    }
-                }
+                await sendRwCommand({
+                    source: "buy_rw_reset",
+                    reason: "tras #buy 1",
+                });
             } else if (ecoEvent.type === "insufficient_funds") {
                 console.log(`[sidecar][economia] #buy 1 sin fondos (cuesta ¥${ecoEvent.cost}, tienes ¥${ecoEvent.balance}). Pausado 30m y farmeo seguro activado en memoria.`);
                 broadcastStateSummary(`#buy 1 sin fondos (¥${ecoEvent.balance}/${ecoEvent.cost}) - farmeo seguro 30m`);
@@ -1185,21 +1181,15 @@ async function processIncomingGroupMessage(m) {
             if (!autoCfg.dry_run) {
                 rwImageErrorRetryTimer = setTimeout(async () => {
                     rwImageErrorRetryTimer = null;
+                    // Nunca reintentar si ya llegó un personaje válido
+                    if (rollSeenAfterRw) return;
                     const curAuto = configMgr.data.automation || {};
-                    if (!connected || !groupJid || curAuto.dry_run) return;
-                    if (activeLending || activeAnimeWishlistClaim || activeAnimeWishlistClaims.size > 0) return;
-                    const rollCmd = curAuto.roll_command || "#rw";
-                    const sent = await throttledSend(groupJid, { text: rollCmd });
-                    if (sent) {
-                        setPending(rollCmd);
-                        rwSentAt = Date.now();
-                        economyBlockedUntil = rwSentAt + ECONOMY_RW_GUARD_MS;
-                        rollSeenAfterRw = false;
-                        canaryWarned = false;
-                        const sentEvt = claimRegistry.logEvent("roll_sent", `${rollCmd} reintentado tras error de imagen (${retryNum}/${RW_IMAGE_ERROR_MAX_RETRIES})`);
-                        broadcast({ type: "event_logged", event: sentEvt });
-                        broadcastStateSummary(`${rollCmd} reintento ${retryNum}/${RW_IMAGE_ERROR_MAX_RETRIES}`);
-                    }
+                    const minGap = typeof curAuto.rw_min_gap_ms === "number" ? curAuto.rw_min_gap_ms : RW_MIN_GAP_MS;
+                    await sendRwCommand({
+                        source: "image_error_retry",
+                        reason: `reintentado tras error de imagen (${retryNum}/${RW_IMAGE_ERROR_MAX_RETRIES})`,
+                        minGapMs: minGap,
+                    });
                 }, delayMs);
             }
             return;
@@ -1956,6 +1946,10 @@ async function processIncomingGroupMessage(m) {
 
                     const sent = await throttledSend(groupJid, { text: claimCmd }, { quoted: quoteTarget });
                     if (sent) {
+                        const claimTs = Date.now();
+                        ginfoBlockedUntil = Math.max(ginfoBlockedUntil, claimTs + POST_CLAIM_PAUSE_MS);
+                        economyBlockedUntil = Math.max(economyBlockedUntil, claimTs + POST_CLAIM_PAUSE_MS);
+                        lastAnyGroupCmdSentAt = claimTs;
                         setPending(claimCmd);
                         pendingAnimeWishlistClaim = pendingClaim;
                         const evt = claimRegistry.logEvent(
@@ -2017,6 +2011,10 @@ async function processIncomingGroupMessage(m) {
                     {quoted: m}
                 );
                 if (sent) {
+                    const claimTs = Date.now();
+                    ginfoBlockedUntil = Math.max(ginfoBlockedUntil, claimTs + POST_CLAIM_PAUSE_MS);
+                    economyBlockedUntil = Math.max(economyBlockedUntil, claimTs + POST_CLAIM_PAUSE_MS);
+                    lastAnyGroupCmdSentAt = claimTs;
                     setPending(auto.claim_command);
                     const evt = claimRegistry.logEvent(
                         "claim_sent",
@@ -2048,6 +2046,67 @@ async function processIncomingGroupMessage(m) {
 // ─────────────────────────────────────────────
 // 10. TIMERS AUTÓNOMOS (#GINFO, #RW, CANARIO, ECONOMÍA Y COLA HAREM)
 // ─────────────────────────────────────────────
+function canSendGinfo(nowMs = Date.now()) {
+    if (
+        isWaitingReply() ||
+        inFlightImmediateClaim ||
+        Boolean(activeLending) ||
+        Boolean(activeAnimeWishlistClaim) ||
+        activeAnimeWishlistClaims.size > 0
+    ) {
+        return false;
+    }
+    if (nowMs < ginfoBlockedUntil) return false;
+    if (lastAnyGroupCmdSentAt > 0 && nowMs - lastAnyGroupCmdSentAt < GLOBAL_CMD_MIN_GAP_MS) {
+        return false;
+    }
+    return true;
+}
+
+async function sendRwCommand(options = {}) {
+    const {
+        source = "scheduler",
+        reason = "",
+        allowDuringCooldown = false,
+        nowMs = Date.now(),
+        minGapMs = RW_MIN_GAP_MS,
+    } = options;
+
+    if (!connected || !groupJid || !monitorActive) return false;
+    const autoCfg = configMgr.data.automation || {};
+    if (autoCfg.dry_run) return false;
+    if (rwInFlight) return false;
+    if (lastRwSentAt > 0 && nowMs - lastRwSentAt < minGapMs) return false;
+    if (!allowDuringCooldown && rollSeenAfterRw && getNextRollRemainingSec() > 0) return false;
+    if (inFlightImmediateClaim || activeLending || activeAnimeWishlistClaim || activeAnimeWishlistClaims.size > 0) {
+        return false;
+    }
+
+    const rollCmd = autoCfg.roll_command || "#rw";
+    rwInFlight = true;
+    try {
+        const sent = await throttledSend(groupJid, { text: rollCmd });
+        if (sent) {
+            const ts = Date.now();
+            lastRwSentAt = ts;
+            rwSentAt = ts;
+            lastAnyGroupCmdSentAt = ts;
+            setPending(rollCmd);
+            economyBlockedUntil = Math.max(economyBlockedUntil, ts + ECONOMY_RW_GUARD_MS);
+            rollSeenAfterRw = false;
+            canaryWarned = false;
+            const detail = reason ? `${rollCmd} ${reason}` : `${rollCmd} enviado`;
+            const evt = claimRegistry.logEvent("roll_sent", detail);
+            broadcast({ type: "event_logged", event: evt });
+            broadcastStateSummary(detail);
+            return true;
+        }
+        return false;
+    } finally {
+        rwInFlight = false;
+    }
+}
+
 async function runEconomyTick(nowMs = Date.now()) {
     if (!connected || !groupJid || !monitorActive) return null;
     const ecoCfg = configMgr.data.economy;
@@ -2058,6 +2117,7 @@ async function runEconomyTick(nowMs = Date.now()) {
         isWaitingReply() ||
         inFlightImmediateClaim ||
         nowMs < economyBlockedUntil ||
+        (lastAnyGroupCmdSentAt > 0 && nowMs - lastAnyGroupCmdSentAt < GLOBAL_CMD_MIN_GAP_MS) ||
         Boolean(activeLending) ||
         Boolean(activeAnimeWishlistClaim) ||
         activeAnimeWishlistClaims.size > 0;
@@ -2075,6 +2135,7 @@ async function runEconomyTick(nowMs = Date.now()) {
 
     const sent = await throttledSend(groupJid, {text: ecoCmd});
     if (sent) {
+        lastAnyGroupCmdSentAt = nowMs;
         economyEngine.markCommandSent(ecoCmd, nowMs, ecoCfg);
         console.log(`[sidecar][economia] Enviado: ${ecoCmd}`);
         broadcastStateSummary(`Economía enviado: ${ecoCmd}`);
@@ -2089,16 +2150,17 @@ function startAutonomousLoops() {
         if (!connected || !groupJid || !monitorActive) return;
         const auto = configMgr.data.automation;
         if (!auto.enabled || autoPausedByHarem) return;
-        if (isWaitingReply() || activeLending || activeAnimeWishlistClaim || activeAnimeWishlistClaims.size > 0) return;
+        if (isWaitingReply() || inFlightImmediateClaim || activeLending || activeAnimeWishlistClaim || activeAnimeWishlistClaims.size > 0) return;
 
         const now = Date.now();
 
-        // 1) Enviar #ginfo cada 5 minutos
-        if (now - lastGinfoSentAt >= 300_000) {
+        // 1) Enviar #ginfo cada 5 minutos (nunca si hay #c pendiente o dentro de 5s post-#c)
+        if (now - lastGinfoSentAt >= 300_000 && canSendGinfo(now)) {
             lastGinfoSentAt = now;
             if (!auto.dry_run) {
                 const sent = await throttledSend(groupJid, {text: "#ginfo"});
                 if (sent) {
+                    lastAnyGroupCmdSentAt = Date.now();
                     setPending("#ginfo");
                     ginfoWindowUntil = Date.now() + 12_000;
                     broadcastStateSummary("#ginfo enviado");
@@ -2108,31 +2170,24 @@ function startAutonomousLoops() {
             }
         }
 
-        // 2) Enviar #rw si corresponde
+        // 2) Enviar #rw si corresponde (vía helper centralizado con bloqueo rwInFlight + 10s min gap)
         if (auto.allow_roll_send) {
             const claimCdActive = getClaimCooldownRemainingSec() > 0;
             if (auto.skip_roll_if_claim_cooldown && claimCdActive) return;
 
             if (getNextRollRemainingSec() <= 0) {
-                claimRegistry.nextRollAt = Date.now() + (auto.roll_interval_sec || 900) * 1000;
-                claimRegistry.save();
-
                 if (auto.dry_run) {
+                    claimRegistry.nextRollAt = Date.now() + (auto.roll_interval_sec || 900) * 1000;
+                    claimRegistry.save();
                     const evt = claimRegistry.logEvent("dry_run", `Habría enviado ${auto.roll_command}`);
                     broadcast({type: "event_logged", event: evt});
                     return;
                 }
 
-                const sent = await throttledSend(groupJid, {text: auto.roll_command});
+                const sent = await sendRwCommand({ source: "scheduler" });
                 if (sent) {
-                    setPending(auto.roll_command);
-                    rwSentAt = Date.now();
-                    economyBlockedUntil = rwSentAt + ECONOMY_RW_GUARD_MS;
-                    rollSeenAfterRw = false;
-                    canaryWarned = false;
-                    const evt = claimRegistry.logEvent("roll_sent", `${auto.roll_command} enviado`);
-                    broadcast({type: "event_logged", event: evt});
-                    broadcastStateSummary(`${auto.roll_command} enviado`);
+                    claimRegistry.nextRollAt = Date.now() + (auto.roll_interval_sec || 900) * 1000;
+                    claimRegistry.save();
                 }
             }
         }
@@ -2788,6 +2843,14 @@ module.exports = {
     evaluateTradeProposal,
     economyEngine,
     runEconomyTick,
+    sendRwCommand,
+    canSendGinfo,
+    getLastRwSentAt: () => lastRwSentAt,
+    setLastRwSentAt: (val) => { lastRwSentAt = Number(val) || 0; },
+    getGinfoBlockedUntil: () => ginfoBlockedUntil,
+    setGinfoBlockedUntil: (val) => { ginfoBlockedUntil = Number(val) || 0; },
+    getLastAnyGroupCmdSentAt: () => lastAnyGroupCmdSentAt,
+    setLastAnyGroupCmdSentAt: (val) => { lastAnyGroupCmdSentAt = Number(val) || 0; },
     getEconomyBlockedUntil: () => economyBlockedUntil,
     setEconomyBlockedUntil: (val) => { economyBlockedUntil = Number(val) || 0; },
     getInFlightImmediateClaim: () => inFlightImmediateClaim,
