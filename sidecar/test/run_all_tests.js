@@ -699,10 +699,10 @@ async function itAsync(name, fn) {
             assert.strictEqual(mAlice.length, 0, "'Alice' should NOT match 'Al'!");
 
             const mRemGalleu = wmPrecise.findMatches("Rem Galleu");
-            assert.strictEqual(mRemGalleu.some(m => m.name === "Rem"), true);
+            assert.strictEqual(mRemGalleu.length, 0, "'Rem Galleu' should NOT match 'Rem' with exact normalized matching!");
 
             const mInverted = wmPrecise.findMatches("Sakurajima Mai");
-            assert.strictEqual(mInverted.some(m => m.name === "Mai Sakurajima"), true);
+            assert.strictEqual(mInverted.length, 0, "'Sakurajima Mai' should NOT match 'Mai Sakurajima' with exact normalized matching!");
         });
 
         it("Exact removal: removing 'Mai Sakurajima' does NOT remove 'Mai'", () => {
@@ -1453,7 +1453,7 @@ async function itAsync(name, fn) {
         assert.strictEqual(m1[0].name, "Sword Art Online");
 
         const m2 = awm.findMatches("Sword Art Online II");
-        assert.strictEqual(m2.length, 1);
+        assert.strictEqual(m2.length, 0, "'Sword Art Online II' must NOT match 'Sword Art Online' with exact normalized matching");
     });
 
     it("Regular user cannot remove anime they did not add", () => {
@@ -4241,6 +4241,32 @@ async function itAsync(name, fn) {
             configMgr.data.automation = prevAuto;
             setGroupJid(prevGroup);
             setMockSock(null);
+        }
+    });
+
+    it("wishlist & awl: exact normalized matching only (no partial/substring false positives)", () => {
+        const tmpWl = path.join(__dirname, "temp_test_exact_wl.json");
+        const tmpAwl = path.join(__dirname, "temp_test_exact_awl.json");
+        try {
+            const wl = new WishlistManager(tmpWl);
+            wl.add("Rem", { number: "111", name: "Owner" });
+            assert.strictEqual(wl.findMatches("  *Rem*  ").length, 1, "Exact normalized match must succeed for Rem");
+            assert.strictEqual(wl.findMatches("rem").length, 1);
+            assert.strictEqual(wl.findMatches("Remilia").length, 0, "Rem must NOT match Remilia");
+            assert.strictEqual(wl.findMatches("Rem (Navidad)").length, 0, "Rem must NOT match partial variant Rem (Navidad)");
+            assert.strictEqual(wl.remove("Remilia", null, true).ok, false, "Removing Remilia must NOT remove Rem");
+            assert.strictEqual(wl.characters.length, 1);
+
+            const awl = new AnimeWishlistManager(tmpAwl);
+            awl.add("Fate", { number: "111", name: "Owner" });
+            assert.strictEqual(awl.findMatches("  *fate*  ").length, 1, "Exact normalized match must succeed for Fate");
+            assert.strictEqual(awl.findMatches("Fate/Grand Order").length, 0, "Fate must NOT match Fate/Grand Order");
+            assert.strictEqual(awl.findMatches("Fate/Zero").length, 0, "Fate must NOT match Fate/Zero");
+            assert.strictEqual(awl.remove("Fate/Zero", null, true).ok, false, "Removing Fate/Zero must NOT remove Fate");
+            assert.strictEqual(awl.animes.length, 1);
+        } finally {
+            if (fs.existsSync(tmpWl)) fs.unlinkSync(tmpWl);
+            if (fs.existsSync(tmpAwl)) fs.unlinkSync(tmpAwl);
         }
     });
 

@@ -143,20 +143,7 @@ class AnimeWishlistManager {
     findMatches(animeName) {
         const norm = normalizeText(animeName);
         if (!norm) return [];
-        return this.items.filter(item => {
-            if (item.nameNorm === norm) return true;
-            const itemWords = item.nameNorm.split(/\s+/).filter(w => w.length > 1);
-            const rollWords = norm.split(/\s+/).filter(w => w.length > 1);
-            if (itemWords.length > 0 && itemWords.every(w => rollWords.includes(w))) return true;
-            if (rollWords.length > 0 && rollWords.every(w => itemWords.includes(w))) return true;
-            const escapedItem = item.nameNorm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const re1 = new RegExp("(^|\\s)" + escapedItem + "(\\s|$)", "i");
-            if (re1.test(norm)) return true;
-            const escapedRoll = norm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const re2 = new RegExp("(^|\\s)" + escapedRoll + "(\\s|$)", "i");
-            if (re2.test(item.nameNorm)) return true;
-            return false;
-        });
+        return this.items.filter(item => normalizeText(item.nameNorm || item.name) === norm);
     }
 
     add(animeName, user = null) {
@@ -217,15 +204,7 @@ class AnimeWishlistManager {
         const norm = normalizeText(clean);
         if (!clean || !norm) return { ok: false, error: "INVALID_NAME" };
 
-        let idx = this.items.findIndex(item => item.nameNorm === norm);
-        if (idx === -1) {
-            idx = this.items.findIndex(item => {
-                const itemNorm = item.nameNorm;
-                if (itemNorm.startsWith(norm) || norm.startsWith(itemNorm)) return true;
-                const re = new RegExp("(^|\\s)" + norm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(\\s|$)", "i");
-                return re.test(itemNorm);
-            });
-        }
+        const idx = this.items.findIndex(item => normalizeText(item.nameNorm || item.name) === norm);
         if (idx === -1) return { ok: false, error: "NOT_FOUND" };
 
         const entry = this.items[idx];
